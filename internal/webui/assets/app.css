@@ -114,11 +114,27 @@ body {
   color: var(--faint);
 }
 
+/* Controls start bare, and each class adds what it needs. :where() keeps
+   these below any class. */
+:where(button, input, textarea) {
+  font: inherit;
+}
+:where(button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:where(button:disabled) {
+  cursor: not-allowed;
+}
+
 a {
   color: var(--accent);
   text-decoration: none;
 }
-a:hover {
+/* Only plain links. Links styled as controls have a class. */
+a:not([class]):hover {
   text-decoration: underline;
 }
 
@@ -260,7 +276,6 @@ code {
 }
 .brand:hover {
   background: var(--hover);
-  text-decoration: none;
 }
 .brand-mark {
   display: block;
@@ -283,7 +298,6 @@ code {
 }
 .new-chat:hover {
   background: var(--hover);
-  text-decoration: none;
 }
 .new-chat kbd {
   margin-left: auto;
@@ -312,7 +326,6 @@ code {
   border: 1px solid transparent;
   background: var(--surface-3);
   color: var(--text);
-  font: inherit;
   font-size: 13.5px;
 }
 .search-input:focus {
@@ -373,7 +386,6 @@ code {
   font-size: 13.5px;
 }
 .conv-link:hover {
-  text-decoration: none;
   color: var(--text);
 }
 .conv-item.is-current .conv-link {
@@ -410,7 +422,6 @@ code {
   border: 1px solid var(--accent);
   background: var(--surface);
   color: var(--text);
-  font: inherit;
   font-size: 13.5px;
 }
 
@@ -425,13 +436,9 @@ code {
   gap: 10px;
   width: 100%;
   padding: 7px 8px;
-  border: 0;
   border-radius: var(--radius-sm);
-  background: none;
   color: var(--text);
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 .account:hover,
 .account[aria-expanded="true"] {
@@ -495,16 +502,6 @@ code {
   flex-direction: column;
 }
 
-/* Shown in one layout only. Narrow layout is at the end. */
-.show-narrow,
-.when-collapsed,
-.when-collapsed-or-narrow {
-  display: none !important;
-}
-.sidebar-collapsed .when-collapsed,
-.sidebar-collapsed .when-collapsed-or-narrow {
-  display: inline-grid !important;
-}
 .nav-scrim {
   display: none;
 }
@@ -515,13 +512,10 @@ code {
   gap: 6px;
   max-width: 100%;
   padding: 6px 10px;
-  border: 0;
   border-radius: var(--radius-sm);
-  background: none;
   color: var(--text);
   font: 600 16px var(--display);
   letter-spacing: -0.015em;
-  cursor: pointer;
 }
 .model-picker:hover,
 .model-picker[aria-expanded="true"] {
@@ -543,10 +537,8 @@ code {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font: inherit;
   font-weight: 550;
   font-size: 13.5px;
-  cursor: pointer;
   white-space: nowrap;
   transition:
     background 0.12s,
@@ -555,11 +547,9 @@ code {
 }
 .btn:hover:not(:disabled, .btn-primary, .btn-danger) {
   background: var(--surface-3);
-  text-decoration: none;
 }
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 .btn svg {
   width: 15px;
@@ -592,12 +582,8 @@ code {
   flex: none;
   width: 32px;
   height: 32px;
-  padding: 0;
-  border: 0;
   border-radius: var(--radius-sm);
-  background: none;
   color: var(--muted);
-  cursor: pointer;
   transition:
     background 0.12s,
     color 0.12s;
@@ -609,7 +595,6 @@ code {
 }
 .icon-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
 }
 .icon-btn svg {
   width: 17px;
@@ -622,7 +607,6 @@ code {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font: inherit;
   font-size: 14px;
   width: 100%;
   min-width: 0;
@@ -843,11 +827,7 @@ code {
 }
 .image-open {
   max-width: 100%;
-  padding: 0;
-  border: 0;
   border-radius: var(--radius);
-  background: none;
-  cursor: pointer;
 }
 
 .msg-actions {
@@ -1023,7 +1003,6 @@ code {
   border: 0;
   background: none;
   color: var(--text);
-  font: inherit;
   line-height: 1.55;
   resize: none;
 }
@@ -1163,12 +1142,9 @@ h3.md-h {
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
-  border: 0;
   border-radius: 5px;
-  background: none;
   color: var(--muted);
   font: 12px var(--sans);
-  cursor: pointer;
 }
 .codeblock-copy:hover {
   background: var(--surface);
@@ -1271,19 +1247,15 @@ h3.md-h {
   place-items: center;
   width: 34px;
   height: 34px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-fg);
-  cursor: pointer;
   transition:
     opacity 0.12s,
     filter 0.12s;
 }
 .composer-send:disabled {
   opacity: 0.35;
-  cursor: not-allowed;
 }
 .composer-send svg {
   width: 17px;
@@ -1409,12 +1381,10 @@ h3.md-h {
   place-items: center;
   width: 20px;
   height: 20px;
-  padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
-  cursor: pointer;
 }
 .thumb-remove svg {
   width: 12px;
@@ -1430,14 +1400,12 @@ h3.md-h {
   place-items: center;
   width: 34px;
   height: 34px;
-  padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   background: var(--glass);
   color: var(--muted);
   box-shadow: var(--shadow);
   transform: translateX(-50%);
-  cursor: pointer;
 }
 .to-bottom:hover {
   color: var(--text);
@@ -1468,20 +1436,15 @@ h3.md-h {
   gap: 10px;
   width: 100%;
   padding: 7px 9px;
-  border: 0;
   border-radius: var(--radius-sm);
-  background: none;
   color: var(--text);
-  font: inherit;
   font-size: 14px;
   text-align: left;
-  cursor: pointer;
 }
 .menu-item:hover,
 .menu-item:focus-visible {
   background: var(--hover);
   outline: none;
-  text-decoration: none;
 }
 .menu-item > svg {
   color: var(--muted);
@@ -1822,14 +1785,6 @@ h3.md-h {
     opacity: 1;
     pointer-events: auto;
   }
-  .show-narrow,
-  .when-collapsed-or-narrow {
-    display: inline-grid !important;
-  }
-  .hide-narrow,
-  .sidebar-collapsed .when-collapsed {
-    display: none !important;
-  }
   .topbar {
     padding: 8px;
   }
@@ -1886,5 +1841,20 @@ h3.md-h {
   }
   .shimmer {
     color: var(--muted);
+  }
+}
+
+/* Controls shown in one layout only. Last, so they win over .icon-btn. */
+@media (min-width: 769px) {
+  .show-narrow,
+  .shell:not(.sidebar-collapsed) .when-collapsed,
+  .shell:not(.sidebar-collapsed) .when-collapsed-or-narrow {
+    display: none;
+  }
+}
+@media (max-width: 768px) {
+  .hide-narrow,
+  .when-collapsed {
+    display: none;
   }
 }
