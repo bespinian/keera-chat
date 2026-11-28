@@ -74,7 +74,6 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"providers":     providers,
 		"passkeys":      cfg.Passkeys,
-		"gateway_url":   s.opts.GatewayURL,
 		"sign_in_error": signInError,
 		"silent":        notAsked && signInError == "" && (len(providers) > 0 || cfg.Passkeys),
 	})

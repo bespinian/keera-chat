@@ -177,7 +177,7 @@ export function chatView(app, id, agent = null) {
     h("div", { class: "composer-row" }, attachBtn, h("div", { class: "spacer" }), meter, sendBtn, stopBtn),
     picker,
   );
-  const note = h("div", { class: "composer-note" });
+  const note = h("div", { class: "composer-note" }, "Replies can be wrong. Check what matters.");
   const hero = h("div", { class: "hero" });
   const stuckNote = h("div", { class: "dock-stuck", hidden: true });
   const dock = h("div", { class: "dock" }, h("div", { class: "column" }, stuckNote, composer, note));
@@ -250,11 +250,10 @@ export function chatView(app, id, agent = null) {
     const stuck = !app.choice && !empty;
     dock.hidden = !app.choice && empty;
     composer.hidden = !app.choice;
-    note.hidden = !app.choice;
+    note.hidden = !app.choice || !empty;
     stuckNote.hidden = !stuck;
     if (stuck) replace(stuckNote, stuckNotice(app, conv));
     paintHero();
-    paintNote();
     paintSend();
     paintMeter();
     setTitle(conv?.title);
@@ -305,21 +304,8 @@ export function chatView(app, id, agent = null) {
               height: 80,
             }),
         h("h1", { class: "hero-title" }, greeting(app.me.user)),
-        app.choice ? h("p", { class: "hero-sub" }, heroLine(app)) : accessNotice(app),
+        app.choice ? heroLine(app) : accessNotice(app),
       ),
-    );
-  }
-
-  function paintNote() {
-    if (!app.choice) return;
-    const org = app.me.user.org_name;
-    const gateway = `${org ? `${org}'s` : "your"} Keera Gateway`;
-    const agent = app.choice.agent;
-    replace(
-      note,
-      agent
-        ? `Agents can be wrong, so check what matters. ${agent.name} works in Keera Agents with its own tools, under the rules of ${gateway}.`
-        : `Replies can be wrong, so check what matters. Messages go through ${gateway}, and its rules apply.`,
     );
   }
 
@@ -1198,21 +1184,17 @@ function greeting(user) {
   return first ? `${part}, ${first}` : part;
 }
 
-/** heroLine names the model or agent first. A description alone reads as if
- *  it were about chat itself. */
+/** heroLine names the model or agent before its description. A description
+ *  alone reads as if it were about chat itself. A model with nothing to say
+ *  gets no line: the picker already names it. */
 function heroLine(app) {
   const a = app.choice.agent;
-  if (a) {
-    return [
-      "You're chatting with ",
-      h("strong", {}, a.name),
-      ": ",
-      sentence(a.description || "An agent with its own tools and workspace"),
-    ];
-  }
   const m = app.choice.model;
-  const about = m.description || (m.router ? "It picks the right model for each message" : "How can I help?");
-  return ["You're chatting with ", h("strong", {}, m.name), ": ", sentence(about)];
+  const about = a
+    ? a.description || "An agent with its own tools and workspace"
+    : m.description || (m.router ? "Picks the right model for each message" : "");
+  if (!about) return null;
+  return h("p", { class: "hero-sub" }, (a || m).name, ": ", sentence(about));
 }
 
 function modelName(app, alias) {

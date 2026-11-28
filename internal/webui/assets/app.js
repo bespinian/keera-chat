@@ -179,15 +179,7 @@ async function signIn() {
             "This Keera Gateway has no way to sign in set up yet. Ask its administrator.",
           )
         : h("button", { class: "btn", onClick: () => signIn() }, icon(icons.retry), "Try again"),
-    h(
-      "p",
-      { class: "signin-note" },
-      "Your organisation decides which models you can use and what they may cost. ",
-      cfg?.gateway_url
-        ? h("a", { href: cfg.gateway_url, target: "_blank", rel: "noopener" }, "Keera Gateway")
-        : "Keera Gateway",
-      " keeps the rules.",
-    ),
+    h("p", { class: "signin-note" }, "Your organisation decides which models you can use and what they may cost."),
   );
 }
 
@@ -244,7 +236,7 @@ function shell() {
       "p",
       { class: "conv-hint" },
       app.me.agents.length
-        ? "For privacy, your chats are stored in this browser. Agents also keep their chats with you."
+        ? "For privacy, your chats are stored in this browser."
         : "For privacy, your chats are stored in this browser and never on the server.",
     ),
     h("div", { class: "sidebar-foot" }, els.account),
@@ -755,7 +747,7 @@ async function instructions() {
     class: "input",
     rows: "8",
     maxlength: "8000",
-    placeholder: "For example: I work in hospital administration in Bern. Answer in German, and keep it short.",
+    placeholder: "I work in hospital administration in Bern. Answer in German, and keep it short.",
   });
   field.value = app.settings.instructions;
   const saved = await modal({

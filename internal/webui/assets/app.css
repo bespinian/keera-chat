@@ -749,10 +749,6 @@ code {
   max-width: 520px;
   color: var(--muted);
 }
-.hero-sub strong {
-  color: var(--text);
-  font-weight: 600;
-}
 
 .notice {
   max-width: 480px;
