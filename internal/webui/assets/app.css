@@ -1509,12 +1509,18 @@ h3.md-h {
 .menu-budget {
   display: grid;
   gap: 6px;
-  margin: 4px;
+  margin: 4px 4px 9px;
   padding: 10px;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
+  color: inherit;
   font-size: 12.5px;
+}
+.menu-budget:hover,
+.menu-budget:focus-visible {
+  border-color: var(--border-strong);
+  outline: none;
 }
 .menu-budget-row {
   display: flex;

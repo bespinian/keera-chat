@@ -734,15 +734,22 @@ function accountMenu(anchor) {
 }
 
 /** budgetEl shows the spend of the tightest budget above the key, so a
- *  refusal is no surprise. */
+ *  refusal is no surprise. It opens the person's usage in the gateway. */
 function budgetEl(b) {
   const share = Math.min(1, b.spend_micros / b.budget_micros);
   const period = { day: "today", week: "this week", month: "this month" }[b.period] || "";
   // Whose budget, so the person knows whom to ask for more.
   const owner = { org: "Organisation", project: "Project", key: "Key" }[b.scope] || "";
   return h(
-    "div",
-    { class: "menu-budget" },
+    "a",
+    {
+      class: "menu-budget",
+      href: app.me.gateway_url + "/usage",
+      target: "_blank",
+      rel: "noopener",
+      title: "See your usage in Keera Gateway",
+      onClick: closeMenu,
+    },
     h(
       "div",
       { class: "menu-budget-row" },
