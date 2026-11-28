@@ -660,8 +660,12 @@ func TestPageAndHeaders(t *testing.T) {
 		if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), want) {
 			t.Errorf("GET %s = %d %s", path, res.StatusCode, res.Header.Get("Content-Type"))
 		}
-		if !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+		csp := res.Header.Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self'") {
 			t.Errorf("GET %s has no content security policy", path)
+		}
+		if strings.Contains(csp, "unsafe-inline") {
+			t.Errorf("GET %s allows inline code: %s", path, csp)
 		}
 	}
 	for _, path := range []string{"/assets/nope.js", "/api/nope"} {

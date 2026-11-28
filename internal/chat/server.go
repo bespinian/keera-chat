@@ -161,10 +161,11 @@ func (s *Server) forget(token string) {
 // ------------------------------------------------------------ middleware
 
 // contentSecurityPolicy matches the gateway panel's, but allows data: images
-// for attachments.
+// for attachments. Styles set from script, through el.style, need no
+// 'unsafe-inline'. Only style attributes and <style> elements do.
 const contentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self'; " +
-	"style-src 'self' 'unsafe-inline'; " +
+	"style-src 'self'; " +
 	"img-src 'self' data:; " +
 	"font-src 'self'; " +
 	"connect-src 'self'; " +
