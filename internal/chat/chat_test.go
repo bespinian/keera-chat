@@ -66,7 +66,6 @@ func (h *harness) signIn() {
 func (h *harness) do(method, path string, out any) int {
 	h.t.Helper()
 	req, _ := http.NewRequest(method, h.chat.URL+path, nil)
-	req.Header.Set("X-Keera-Chat", "1")
 	req.Header.Set("Content-Type", "application/json")
 	res, err := h.c.Do(req)
 	if err != nil {
@@ -101,7 +100,6 @@ func (h *harness) sendCtx(ctx context.Context, in map[string]any, each func(even
 	}
 	b, _ := json.Marshal(in)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, h.chat.URL+"/api/chat", bytes.NewReader(b))
-	req.Header.Set("X-Keera-Chat", "1")
 	res, err := h.c.Do(req)
 	if err != nil {
 		h.t.Fatal(err)
@@ -253,7 +251,6 @@ func TestSwitchOrg(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest("POST", h.chat.URL+"/api/org", strings.NewReader(`{"org_id":"org_lab"}`))
-	req.Header.Set("X-Keera-Chat", "1")
 	res, err := h.c.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -270,25 +267,20 @@ func TestSwitchOrg(t *testing.T) {
 func TestCrossSiteRefused(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	req, _ := http.NewRequest(http.MethodPost, h.chat.URL+"/api/chat", strings.NewReader(`{}`))
-	res, err := h.c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("a POST without the page's header = %d, want 403", res.StatusCode)
-	}
-	req, _ = http.NewRequest(http.MethodPost, h.chat.URL+"/api/chat", strings.NewReader(`{}`))
-	req.Header.Set("X-Keera-Chat", "1")
-	req.Header.Set("Sec-Fetch-Site", "cross-site")
-	res, err = h.c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("a cross-site POST = %d, want 403", res.StatusCode)
+	for name, header := range map[string][2]string{
+		"Sec-Fetch-Site": {"Sec-Fetch-Site", "cross-site"},
+		"Origin":         {"Origin", "https://evil.example"},
+	} {
+		req, _ := http.NewRequest(http.MethodPost, h.chat.URL+"/api/chat", strings.NewReader(`{}`))
+		req.Header.Set(header[0], header[1])
+		res, err := h.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("a cross-site POST by %s = %d, want 403", name, res.StatusCode)
+		}
 	}
 }
 

@@ -67,7 +67,6 @@ func (h *harness) post(path string, in, out any) int {
 	h.t.Helper()
 	b, _ := json.Marshal(in)
 	req, _ := http.NewRequest(http.MethodPost, h.chat.URL+path, bytes.NewReader(b))
-	req.Header.Set("X-Keera-Chat", "1")
 	req.Header.Set("Content-Type", "application/json")
 	res, err := h.c.Do(req)
 	if err != nil {

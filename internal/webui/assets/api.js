@@ -20,8 +20,6 @@ export function whenSignedOut(fn) {
 
 async function request(method, path, body, { signal, raw } = {}) {
   const headers = { Accept: raw ? "text/event-stream" : "application/json" };
-  // CSRF guard: a plain form cannot send this header.
-  if (method !== "GET") headers["X-Keera-Chat"] = "1";
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res;
   try {

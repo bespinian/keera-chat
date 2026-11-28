@@ -184,20 +184,14 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 // sameOrigin refuses cross-site writes, as a second lock after SameSite=Lax.
-// The page sends a header no plain form can, and browsers set
-// Sec-Fetch-Site.
+// It reads Sec-Fetch-Site, or Origin in older browsers.
 func sameOrigin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			site := r.Header.Get("Sec-Fetch-Site")
-			if r.Header.Get("X-Keera-Chat") != "1" || (site != "" && site != "same-origin") {
-				writeError(w, http.StatusForbidden, "cross_site",
-					"this request did not come from Keera Chat; reload the page and try again")
-				return
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
+	p := http.NewCrossOriginProtection()
+	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusForbidden, "cross_site",
+			"this request did not come from Keera Chat; reload the page and try again")
+	}))
+	return p.Handler(next)
 }
 
 // logged writes one line per request. It leaves out the query, which can
