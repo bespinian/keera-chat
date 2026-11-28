@@ -235,12 +235,17 @@ type Key struct {
 
 // Scope is one level of limits: organisation, project or key.
 type Scope struct {
-	Type         string     `json:"type"`
-	Name         string     `json:"name"`
-	BudgetMicros int64      `json:"budget_micros"`
-	SpendMicros  int64      `json:"spend_micros"`
-	Period       string     `json:"period"`
-	ResetsAt     *time.Time `json:"resets_at"`
+	Type    string   `json:"type"`
+	Name    string   `json:"name"`
+	Budgets []Budget `json:"budgets"`
+}
+
+// Budget is one budget of a level, and what is spent of it.
+type Budget struct {
+	BudgetMicros int64     `json:"budget_micros"`
+	SpendMicros  int64     `json:"spend_micros"`
+	Period       string    `json:"period"`
+	ResetsAt     time.Time `json:"resets_at"`
 }
 
 type Model struct {

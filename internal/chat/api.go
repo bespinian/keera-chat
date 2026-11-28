@@ -49,12 +49,12 @@ type keyOut struct {
 
 // budget is the limit closest to running out, so a person sees it coming.
 type budget struct {
-	Scope        string     `json:"scope"`
-	Name         string     `json:"name,omitempty"`
-	BudgetMicros int64      `json:"budget_micros"`
-	SpendMicros  int64      `json:"spend_micros"`
-	Period       string     `json:"period,omitempty"`
-	ResetsAt     *time.Time `json:"resets_at,omitempty"`
+	Scope        string    `json:"scope"`
+	Name         string    `json:"name,omitempty"`
+	BudgetMicros int64     `json:"budget_micros"`
+	SpendMicros  int64     `json:"spend_micros"`
+	Period       string    `json:"period,omitempty"`
+	ResetsAt     time.Time `json:"resets_at,omitzero"`
 }
 
 // me returns the person, their keys and the models they may use.
@@ -178,15 +178,17 @@ func tightest(scopes []gateway.Scope) *budget {
 	var best *budget
 	var bestLeft float64
 	for _, sc := range scopes {
-		if sc.BudgetMicros <= 0 {
-			continue
-		}
-		left := 1 - float64(sc.SpendMicros)/float64(sc.BudgetMicros)
-		if best == nil || left < bestLeft {
-			bestLeft = left
-			best = &budget{
-				Scope: sc.Type, Name: sc.Name, BudgetMicros: sc.BudgetMicros,
-				SpendMicros: sc.SpendMicros, Period: sc.Period, ResetsAt: sc.ResetsAt,
+		for _, b := range sc.Budgets {
+			if b.BudgetMicros <= 0 {
+				continue
+			}
+			left := 1 - float64(b.SpendMicros)/float64(b.BudgetMicros)
+			if best == nil || left < bestLeft {
+				bestLeft = left
+				best = &budget{
+					Scope: sc.Type, Name: sc.Name, BudgetMicros: b.BudgetMicros,
+					SpendMicros: b.SpendMicros, Period: b.Period, ResetsAt: b.ResetsAt,
+				}
 			}
 		}
 	}

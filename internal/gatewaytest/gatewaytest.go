@@ -237,14 +237,14 @@ func (g *Gateway) access(w http.ResponseWriter, r *http.Request) {
 			"state": "active", "project_name": "Research",
 			"allowed_models": []string{"keera-speed", "keera-think", "keera-auto", "keera-look", "keera-embed"},
 			"scopes": []map[string]any{
-				{
-					"type": "org", "name": "Example AG", "budget_micros": 1_000_000_000,
-					"spend_micros": 120_000_000, "period": "month", "resets_at": resets,
-				},
-				{
-					"type": "project", "name": "Research", "budget_micros": 50_000_000,
-					"spend_micros": 12_340_000, "period": "month", "resets_at": resets,
-				},
+				{"type": "org", "name": "Example AG", "budgets": []map[string]any{{
+					"budget_micros": 1_000_000_000, "spend_micros": 120_000_000,
+					"period": "month", "resets_at": resets,
+				}}},
+				{"type": "project", "name": "Research", "budgets": []map[string]any{{
+					"budget_micros": 50_000_000, "spend_micros": 12_340_000,
+					"period": "month", "resets_at": resets,
+				}}},
 			},
 		},
 		{"id": "key_pending", "org_id": OrgID, "name": "Phone", "kind": "standard", "state": "pending"},
