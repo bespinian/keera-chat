@@ -554,7 +554,7 @@ export function chatView(app, id, agent = null) {
               "Open request in Keera Gateway",
             )
           : null,
-        h("span", { class: "msg-model" }, modelName(app, m.model)),
+        newSpeaker(i, "model") ? h("span", { class: "msg-model" }, modelName(app, m.model)) : null,
       ),
       m.reasoning && m.showReasoning
         ? fold("Thought process", h("div", { class: "reasoning-body" }, m.reasoning))
@@ -573,25 +573,16 @@ export function chatView(app, id, agent = null) {
         copyButton(m),
         steps ? foldButton(m, i, "showSteps", icons.steps, "the steps") : null,
         app.me.agents_url && m.task
+          ? openIn(`${app.me.agents_url}/tasks/${encodeURIComponent(m.task)}`, "Open in Keera Agents")
+          : null,
+        newSpeaker(i, "agent")
           ? h(
-              "a",
-              {
-                class: "icon-btn",
-                href: `${app.me.agents_url}/tasks/${encodeURIComponent(m.task)}`,
-                target: "_blank",
-                rel: "noopener",
-                title: "Open in Keera Agents",
-                "aria-label": "Open in Keera Agents",
-              },
-              icon(icons.external),
+              "span",
+              { class: "msg-model msg-agent" },
+              agentMark(agentOf(app, m.agent)?.icon, "avatar-sm"),
+              agentName(app, m.agent),
             )
           : null,
-        h(
-          "span",
-          { class: "msg-model msg-agent" },
-          agentMark(agentOf(app, m.agent)?.icon, "avatar-sm"),
-          agentName(app, m.agent),
-        ),
       ),
       steps && m.showSteps
         ? fold(
@@ -604,6 +595,14 @@ export function chatView(app, id, agent = null) {
           )
         : null,
     ];
+  }
+
+  /** newSpeaker reports whether reply i comes from another model or agent
+   *  than the reply before it, so its name is worth showing. key is "model"
+   *  or "agent". */
+  function newSpeaker(i, key) {
+    const prev = conv.messages.slice(0, i).findLast((x) => x.role === "assistant");
+    return prev?.[key] !== conv.messages[i][key];
   }
 
   /** openIn links a reply to where it is seen in full, in a new tab. */
