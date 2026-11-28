@@ -182,10 +182,11 @@ func TestMe(t *testing.T) {
 			}
 		}
 		Models []struct {
-			Alias   string
-			Name    string
-			Context int
-			Vision  bool
+			Alias     string
+			Name      string
+			Context   int
+			Vision    bool
+			Reasoning bool
 		}
 		PendingKeys int `json:"pending_keys"`
 	}
@@ -219,15 +220,22 @@ func TestMe(t *testing.T) {
 			t.Errorf("%s has no name", m.Alias)
 		}
 	}
-	// A router reads images only if every model it may send to does.
-	var vision []string
+	// A router reads images or takes an effort only if every model it may
+	// send to does.
+	var vision, reasoning []string
 	for _, m := range me.Models {
 		if m.Vision {
 			vision = append(vision, m.Alias)
 		}
+		if m.Reasoning {
+			reasoning = append(reasoning, m.Alias)
+		}
 	}
 	if got := strings.Join(vision, ","); got != "keera-think,keera-look" {
 		t.Errorf("vision = %s, want keera-think,keera-look", got)
+	}
+	if got := strings.Join(reasoning, ","); got != "keera-think,keera-look" {
+		t.Errorf("reasoning = %s, want keera-think,keera-look", got)
 	}
 }
 
@@ -305,6 +313,10 @@ func TestReply(t *testing.T) {
 	if got := roles(h.gw.LastChat()); got != "user" {
 		t.Errorf("first request roles = %s", got)
 	}
+	// Without an effort, the model decides.
+	if _, ok := h.gw.LastChat()["reasoning_effort"]; ok {
+		t.Errorf("reasoning_effort = %v, want none", h.gw.LastChat()["reasoning_effort"])
+	}
 	// Token usage is asked for.
 	if opts, _ := h.gw.LastChat()["stream_options"].(map[string]any); opts["include_usage"] != true {
 		t.Errorf("stream_options = %v, want the usage asked for", h.gw.LastChat()["stream_options"])
@@ -325,6 +337,15 @@ func TestReply(t *testing.T) {
 	}
 	if first := body["messages"].([]any)[0].(map[string]any); first["content"] != "Be brief." {
 		t.Errorf("system message = %v", first)
+	}
+
+	// An effort goes to the model as reasoning_effort. Any other is refused.
+	h.send(map[string]any{"model": "keera-think", "effort": "high", "messages": ask("Think hard")})
+	if got := h.gw.LastChat()["reasoning_effort"]; got != "high" {
+		t.Errorf("reasoning_effort = %v, want high", got)
+	}
+	if status, _ := h.send(map[string]any{"effort": "max", "messages": ask("Think harder")}); status != 400 {
+		t.Errorf("effort max = %d, want 400", status)
 	}
 
 	// A refusal comes back as a reply with the gateway's words.

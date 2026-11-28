@@ -26,6 +26,7 @@ import {
   setTitle,
   svg,
   agentMark,
+  menu,
 } from "./ui.js";
 
 // Providers scale larger images down anyway, and each image is resent with
@@ -38,6 +39,15 @@ const cutOff = "The reply was cut off before it finished. Try again.";
 const followEvery = 1500;
 // The longest wait between reads while they fail.
 const followMax = 60_000;
+
+/** efforts are the reasoning efforts a model that takes one is offered. The
+ *  empty one sends none, so the model decides. */
+export const efforts = [
+  { value: "", label: "Default", hint: "The model decides" },
+  { value: "low", label: "Low", hint: "Quicker, for simple questions" },
+  { value: "medium", label: "Medium", hint: "Balanced" },
+  { value: "high", label: "High", hint: "Thinks longest, for hard questions" },
+];
 
 /** chatView shows conversation id, or a new chat with agent, if given. */
 export function chatView(app, id, agent = null) {
@@ -123,6 +133,28 @@ export function chatView(app, id, agent = null) {
   });
   const tray = h("div", { class: "composer-tray", hidden: true });
   const attachBtn = iconButton(icons.plus, "Attach files", () => picker.click(), { class: "composer-attach" });
+  // How hard the model thinks, for a model that takes a reasoning effort.
+  const effortBtn = h("button", {
+    class: "composer-effort",
+    type: "button",
+    title: "Effort",
+    "aria-haspopup": "menu",
+    hidden: true,
+    onClick: () =>
+      menu(
+        effortBtn,
+        efforts.map((e) => ({
+          label: e.label,
+          hint: e.hint,
+          checked: e.value === app.choice.effort,
+          onClick: () => {
+            app.chooseEffort(e.value);
+            paintEffort();
+          },
+        })),
+        { wide: true },
+      ),
+  });
   const sendBtn = h(
     "button",
     {
@@ -174,7 +206,7 @@ export function chatView(app, id, agent = null) {
     },
     tray,
     input,
-    h("div", { class: "composer-row" }, attachBtn, h("div", { class: "spacer" }), meter, sendBtn, stopBtn),
+    h("div", { class: "composer-row" }, attachBtn, h("div", { class: "spacer" }), meter, effortBtn, sendBtn, stopBtn),
     picker,
   );
   const note = h("div", { class: "composer-note" }, "Replies can be wrong. Check what matters.");
@@ -254,6 +286,7 @@ export function chatView(app, id, agent = null) {
     stuckNote.hidden = !stuck;
     if (stuck) replace(stuckNote, stuckNotice(app, conv));
     paintHero();
+    paintEffort();
     paintSend();
     paintMeter();
     setTitle(conv?.title);
@@ -307,6 +340,14 @@ export function chatView(app, id, agent = null) {
         app.choice ? heroLine(app) : accessNotice(app),
       ),
     );
+  }
+
+  function paintEffort() {
+    const c = app.choice;
+    effortBtn.hidden = !c?.model?.reasoning;
+    if (effortBtn.hidden) return;
+    const e = efforts.find((x) => x.value === c.effort);
+    replace(effortBtn, c.effort ? e.label : "Effort", icon(icons.chevronDown));
   }
 
   function paintSend() {
@@ -809,6 +850,7 @@ export function chatView(app, id, agent = null) {
                 key_id: choice.key.id,
                 instructions: app.settings.instructions,
                 messages: turns,
+                effort: choice.effort,
               },
               state.abort.signal,
             );
@@ -874,6 +916,7 @@ export function chatView(app, id, agent = null) {
     if (!choice.agent) {
       target.model = choice.model.alias;
       target.key_id = choice.key.id;
+      target.effort = choice.effort;
     }
     target.updated_at = now;
     try {

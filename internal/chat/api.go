@@ -36,6 +36,9 @@ type modelOut struct {
 	// Vision says it reads images. A router does if every model it may send
 	// to does. Without it, PDFs are sent as text and images not at all.
 	Vision bool `json:"vision,omitempty"`
+	// Reasoning says it takes a reasoning effort. A router does if every
+	// model it may send to does.
+	Reasoning bool `json:"reasoning,omitempty"`
 }
 
 // keyOut is a key chat can send with. It never holds the secret.
@@ -110,13 +113,16 @@ func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
 		return nil, err
 	}
 	out := []modelOut{}
-	vision := map[string]bool{}
+	vision, reasoning := map[string]bool{}, map[string]bool{}
 	for _, m := range models {
 		vision[m.Alias] = m.Can(gateway.Vision)
+		// Unlike vision, unknown means no: a backend may refuse the field.
+		reasoning[m.Alias] = slices.Contains(m.Capabilities, gateway.Reasoning)
 		if m.Enabled && m.Kind == "chat" && !m.Subscription {
 			out = append(out, modelOut{
 				Alias: m.Alias, Name: m.DisplayName,
-				Description: m.Description, Context: m.MaxContext, Vision: vision[m.Alias],
+				Description: m.Description, Context: m.MaxContext,
+				Vision: vision[m.Alias], Reasoning: reasoning[m.Alias],
 			})
 		}
 	}
@@ -130,10 +136,13 @@ func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
 	}
 	for _, rt := range routers {
 		reaches := rt.Reaches()
+		every := func(can map[string]bool) bool {
+			return len(reaches) > 0 && !slices.ContainsFunc(reaches, func(a string) bool { return !can[a] })
+		}
 		out = append(out, modelOut{
 			Alias: rt.Alias, Name: rt.DisplayName,
 			Description: rt.Description, Router: true,
-			Vision: len(reaches) > 0 && !slices.ContainsFunc(reaches, func(a string) bool { return !vision[a] }),
+			Vision: every(vision), Reasoning: every(reasoning),
 		})
 	}
 	return out, nil

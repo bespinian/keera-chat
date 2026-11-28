@@ -1238,6 +1238,29 @@ h3.md-h {
 .composer-attach {
   border-radius: 50%;
 }
+.composer-effort {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.composer-effort:hover,
+.composer-effort[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.composer-effort svg {
+  width: 13px;
+  height: 13px;
+}
 .composer-send {
   display: grid;
   place-items: center;

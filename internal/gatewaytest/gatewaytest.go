@@ -128,7 +128,7 @@ func (g *Gateway) Handler() http.Handler {
 			{
 				"alias": "keera-think", "kind": "chat", "enabled": true, "display_name": "Keera Think",
 				"description": "Thinks first, for harder questions", "max_context_tokens": 262144,
-				"capabilities": []string{"tools", "vision"},
+				"capabilities": []string{"reasoning", "tools", "vision"},
 			},
 			{"alias": "keera-embed", "kind": "embedding", "enabled": true},
 			{"alias": "claude-plan", "kind": "chat", "enabled": true, "subscription": true},

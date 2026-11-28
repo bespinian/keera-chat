@@ -35,6 +35,9 @@ any other request, and the person needs nothing but a browser.
 - **Offers only what the person may use.** The model menu lists the chat models
   and routers their keys allow. Someone with several keys can pick which one
   pays, and someone with none is told whom to ask.
+- **Lets people choose the effort.** For a model whose capabilities in the
+  gateway include **Reasoning effort**, the model menu offers low, medium or
+  high effort. Each chat keeps its own.
 - **Feels like the chats people know.** Replies stream in with Markdown, tables
   and code. People can stop a reply, answer it again, edit a message, attach
   images, PDFs and text files, set custom instructions, and find old chats in

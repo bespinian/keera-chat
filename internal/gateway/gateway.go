@@ -266,6 +266,9 @@ type Model struct {
 // Vision is the capability of a model that reads images.
 const Vision = "vision"
 
+// Reasoning is the capability of a model that takes a reasoning effort.
+const Reasoning = "reasoning"
+
 // Can reports whether the model states capability c. With capabilities
 // unknown, it assumes the model can, as chat did before they were known.
 func (m Model) Can(c string) bool {

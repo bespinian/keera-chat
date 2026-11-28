@@ -1,7 +1,7 @@
 // The page. / is a new chat, /c/<id> a conversation.
 
 import { api, ApiError, whenSignedOut } from "./api.js";
-import { chatView } from "./chat.js";
+import { chatView, efforts } from "./chat.js";
 import { chats, idPattern } from "./store.js";
 import {
   h,
@@ -47,6 +47,7 @@ const app = {
   live: new Map(),
   choose,
   chooseAgent,
+  chooseEffort,
   chooseFor,
   saw,
   go,
@@ -353,10 +354,11 @@ function takeAskedAgent() {
 
 /* ------------------------------------------------------------------ model */
 
-/** choose sets the model and key for the next message: the ones asked for
- *  if still allowed, else the last picked, else the first. Someone with
+/** choose sets the model, key and effort for the next message: the ones
+ *  asked for if still allowed, else the last picked, else the first. An
+ *  effort of undefined means the last picked for that model. Someone with
  *  agents but no model gets the first agent. */
-function choose(alias, keyID) {
+function choose(alias, keyID, effort) {
   const models = app.me.models;
   if (!models.length) {
     app.choice = app.me.agents.length ? { agent: app.me.agents[0] } : null;
@@ -368,7 +370,9 @@ function choose(alias, keyID) {
   const keys = keysFor(model.alias);
   const key =
     keys.find((k) => k.id === keyID) || keys.find((k) => k.id === remembered("key:" + model.alias)) || keys[0];
-  app.choice = { model, key };
+  effort ??= remembered("effort:" + model.alias);
+  if (!model.reasoning || !efforts.some((e) => e.value === effort)) effort = "";
+  app.choice = { model, key, effort };
   paintPicker();
 }
 
@@ -381,12 +385,20 @@ function chooseAgent(id) {
   paintPicker();
 }
 
+/** chooseEffort sets how hard the chosen model thinks, and remembers it for
+ *  that model. */
+function chooseEffort(effort) {
+  const c = app.choice;
+  remember("effort:" + c.model.alias, effort);
+  choose(c.model.alias, c.key.id, effort);
+}
+
 /** chooseFor picks where a started chat's next message goes. An agent keeps
  *  the chat's history itself, so a chat stays with its agent, and a chat
  *  with models stays with models. When that is not offered, such as while
  *  Keera Agents is out of reach, nothing is chosen and the chat says why. */
 function chooseFor(conv) {
-  if (!conv.agent && app.me.models.length) return choose(conv.model, conv.key_id);
+  if (!conv.agent && app.me.models.length) return choose(conv.model, conv.key_id, conv.effort);
   const agent = conv.agent && app.me.agents.find((a) => a.id === conv.agent);
   app.choice = agent ? { agent } : null;
   paintPicker();
@@ -468,7 +480,7 @@ function modelMenu(anchor) {
         checked: k.id === c.key.id,
         onClick: () => {
           remember("key:" + c.model.alias, k.id);
-          choose(c.model.alias, k.id);
+          choose(c.model.alias, k.id, c.effort);
         },
       });
     }

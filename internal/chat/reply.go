@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,9 @@ type replyIn struct {
 	Instructions string `json:"instructions"`
 	// Messages is the whole conversation, ending with the message to answer.
 	Messages []turn `json:"messages"`
+	// Effort is the reasoning effort: low, medium or high. Empty leaves it
+	// to the model. The page sends one only to a model that takes it.
+	Effort string `json:"effort"`
 }
 
 // reply streams the model's answer as server-sent events: "delta" for each
@@ -42,13 +46,17 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
-	body, err := json.Marshal(map[string]any{
+	req := map[string]any{
 		"model":    in.Model,
 		"messages": wire(strings.TrimSpace(in.Instructions), in.Messages),
 		"stream":   true,
 		// Token usage, so the page can show how full the context is.
 		"stream_options": map[string]bool{"include_usage": true},
-	})
+	}
+	if in.Effort != "" {
+		req["reasoning_effort"] = in.Effort
+	}
+	body, err := json.Marshal(req)
 	if err != nil {
 		s.failed(w, r, err)
 		return
@@ -85,6 +93,9 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 func check(in replyIn) string {
 	if in.Model == "" || in.KeyID == "" {
 		return "choose a model to send to"
+	}
+	if !slices.Contains([]string{"", "low", "medium", "high"}, in.Effort) {
+		return "the effort must be low, medium or high"
 	}
 	var last turn
 	if n := len(in.Messages); n > 0 {
