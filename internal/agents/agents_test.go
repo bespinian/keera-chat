@@ -1,7 +1,6 @@
 package agents
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +33,7 @@ func TestRedirectNotFollowed(t *testing.T) {
 		http.Redirect(w, r, elsewhere, http.StatusFound)
 	})
 
-	_, err := New().Agents(context.Background(), base, "secret-token")
+	_, err := New().Agents(t.Context(), base, "secret-token")
 	if e := gatewayError(t, err); e.Message != NoAnswer {
 		t.Errorf("message = %q", e.Message)
 	}
@@ -49,7 +48,7 @@ func TestErrors(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":{"code":"not_found","message":"there is no such task"}}`))
 		})
-		_, err := New().Cancel(context.Background(), base, "t", "task_1")
+		_, err := New().Cancel(t.Context(), base, "t", "task_1")
 		if e := gatewayError(t, err); e.Status != http.StatusNotFound || e.Code != "not_found" ||
 			e.Message != "there is no such task" {
 			t.Errorf("err = %d %q %q", e.Status, e.Code, e.Message)
@@ -61,7 +60,7 @@ func TestErrors(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":{"code":"unauthenticated","message":"sign in again"}}`))
 		})
-		_, err := New().Cancel(context.Background(), base, "t", "task_1")
+		_, err := New().Cancel(t.Context(), base, "t", "task_1")
 		if e := gatewayError(t, err); gateway.IsUnauthorized(err) || e.Message != Rejected {
 			t.Errorf("err = %v, want Keera Agents' refusal, not a rejected sign-in", err)
 		}
@@ -71,7 +70,7 @@ func TestErrors(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`<html>down</html>`))
 		})
-		_, err := New().Agents(context.Background(), base, "t")
+		_, err := New().Agents(t.Context(), base, "t")
 		if e := gatewayError(t, err); e.Status != http.StatusBadGateway || e.Message != NoAnswer {
 			t.Errorf("err = %d %q", e.Status, e.Message)
 		}
@@ -79,14 +78,14 @@ func TestErrors(t *testing.T) {
 	t.Run("unreachable", func(t *testing.T) {
 		srv := httptest.NewServer(http.NotFoundHandler())
 		srv.Close()
-		_, err := New().Agents(context.Background(), srv.URL, "t")
+		_, err := New().Agents(t.Context(), srv.URL, "t")
 		if e := gatewayError(t, err); e.Message != NoAnswer {
 			t.Errorf("message = %q", e.Message)
 		}
 	})
 	t.Run("an unreadable answer", func(t *testing.T) {
 		base := serve(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`not json`)) })
-		if _, err := New().Agents(context.Background(), base, "t"); err == nil {
+		if _, err := New().Agents(t.Context(), base, "t"); err == nil {
 			t.Error("no error")
 		}
 	})
@@ -99,7 +98,7 @@ func TestIdsEscaped(t *testing.T) {
 		path = r.URL.EscapedPath()
 		_, _ = w.Write([]byte(`{"task":{},"events":[]}`))
 	})
-	if _, _, err := New().Events(context.Background(), base+"/", "t", "a/b?c", 7); err != nil {
+	if _, _, err := New().Events(t.Context(), base+"/", "t", "a/b?c", 7); err != nil {
 		t.Fatal(err)
 	}
 	if want := "/api/v1/tasks/a%2Fb%3Fc/events"; path != want {

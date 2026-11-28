@@ -88,7 +88,7 @@ func ask(text string) []turn { return []turn{{Role: "user", Content: text}} }
 
 func (h *harness) send(in map[string]any) (int, []event) {
 	h.t.Helper()
-	return h.sendCtx(context.Background(), in, nil)
+	return h.sendCtx(h.t.Context(), in, nil)
 }
 
 func (h *harness) sendCtx(ctx context.Context, in map[string]any, each func(event)) (int, []event) {
@@ -444,7 +444,7 @@ func TestFiles(t *testing.T) {
 func TestStop(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	deltas := 0
 	h.sendCtx(ctx, map[string]any{"messages": ask("Tell me something slow")}, func(ev event) {

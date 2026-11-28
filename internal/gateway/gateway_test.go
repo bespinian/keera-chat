@@ -41,7 +41,7 @@ func TestRedirectNotFollowed(t *testing.T) {
 	}))
 	t.Cleanup(proxy.Close)
 
-	_, err := New(proxy.URL).Me(context.Background(), "secret-token")
+	_, err := New(proxy.URL).Me(t.Context(), "secret-token")
 	if e := gatewayError(t, err); e.Status != http.StatusFound {
 		t.Errorf("status = %d, want the redirect's", e.Status)
 	}
@@ -55,13 +55,13 @@ func TestUnreachable(t *testing.T) {
 	c := New(srv.URL)
 	srv.Close()
 
-	e := gatewayError(t, c.Logout(context.Background(), "t"))
+	e := gatewayError(t, c.Logout(t.Context(), "t"))
 	if e.Status != http.StatusBadGateway || e.Message != NoAnswer {
 		t.Errorf("err = %d %q, want 502 %q", e.Status, e.Message, NoAnswer)
 	}
 
 	// Stopping stays a cancellation, not a gateway failure.
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := c.Logout(ctx, "t"); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled err = %v", err)
@@ -98,7 +98,7 @@ func TestRefusals(t *testing.T) {
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := answer(t, tt.status, tt.body).Access(context.Background(), "t")
+			_, err := answer(t, tt.status, tt.body).Access(t.Context(), "t")
 			e := gatewayError(t, err)
 			if e.Status != tt.status || e.Code != tt.code || !strings.HasPrefix(e.Message, tt.msg) ||
 				e.Detail != tt.detail {
@@ -116,7 +116,7 @@ func TestRefusals(t *testing.T) {
 // setup problem, worded for people.
 func TestModelServer401(t *testing.T) {
 	c := answer(t, 401, `{"error":{"code":"invalid_api_key","message":"Incorrect API key sk-..."}}`)
-	_, err := c.Chat(context.Background(), "t", "key", []byte(`{}`))
+	_, err := c.Chat(t.Context(), "t", "key", []byte(`{}`))
 	if IsUnauthorized(err) {
 		t.Fatal("a model server's 401 ended the sign-in")
 	}
@@ -142,7 +142,7 @@ func TestChatSendsKeyAndClient(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	res, err := New(srv.URL+"/").Chat(context.Background(), "tok", "key/1", []byte(`{}`))
+	res, err := New(srv.URL+"/").Chat(t.Context(), "tok", "key/1", []byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
