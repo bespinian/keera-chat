@@ -78,7 +78,7 @@ image:
 # describes a stale one. Pinned for reproducible output. Dependabot doesn't
 # read this file.
 SYFT ?= syft
-SYFT_IMAGE ?= docker.io/anchore/syft:v1.55.0
+SYFT_IMAGE ?= docker.io/anchore/syft:v1.57.2
 SBOM_DIR ?= $(BUILD_DIR)/sbom
 # For another format, change SBOM_FILE too.
 SBOM_FORMAT ?= cyclonedx-json
