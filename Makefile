@@ -107,7 +107,7 @@ sbom: image
 
 # pdf.js renders attached PDFs as images. Vendored, since there is no build
 # step. Bump PDFJS_VERSION by hand.
-PDFJS_VERSION ?= 6.4.299
+PDFJS_VERSION ?= 6.5.438
 PDFJS_DIR ?= internal/webui/assets/vendor/pdfjs
 
 .PHONY: pdfjs
