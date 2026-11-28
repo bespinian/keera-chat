@@ -324,6 +324,10 @@ func TestReply(t *testing.T) {
 	if reply.Tokens != 42+128 {
 		t.Errorf("tokens = %d, want the prompt and the reply", reply.Tokens)
 	}
+	// The request id finds the reply in the gateway's request log.
+	if reply.Request != gatewaytest.RequestID {
+		t.Errorf("request = %q, want %q", reply.Request, gatewaytest.RequestID)
+	}
 
 	// Custom instructions go first.
 	h.send(map[string]any{"instructions": " Be brief. ", "messages": []turn{
@@ -351,7 +355,8 @@ func TestReply(t *testing.T) {
 	// A refusal comes back as a reply with the gateway's words.
 	_, evs = h.send(map[string]any{"messages": ask("Is my budget OK?")})
 	done(t, evs, &reply)
-	if !strings.Contains(reply.Error, "budget of project Research is spent") {
+	if !strings.Contains(reply.Error, "budget of project Research is spent") ||
+		reply.Request != gatewaytest.RequestID {
 		t.Fatalf("refused reply = %+v", reply)
 	}
 

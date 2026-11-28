@@ -81,8 +81,10 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 		reply.Error = err.Error()
 		if e, ok := errors.AsType[*gateway.Error](err); ok {
 			reply.Error, reply.ErrorDetail = e.Naming(in.ModelName).Message, e.Detail
+			reply.Request = e.RequestID
 		}
 	default:
+		reply.Request = res.Header.Get(gateway.RequestIDHeader)
 		s.stream(ctx, res, out, &reply, in.ModelName)
 	}
 	reply.Content, reply.Reasoning = finish(reply.Content, reply.Reasoning)

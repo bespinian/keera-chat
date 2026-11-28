@@ -322,7 +322,7 @@ function message(m) {
     }
     kept.files = m.files.map(({ name, text }) => ({ name, text }));
   }
-  for (const k of ["model", "agent", "task", "reasoning", "error", "error_detail", "finish"]) {
+  for (const k of ["model", "agent", "task", "request", "reasoning", "error", "error_detail", "finish"]) {
     if (m[k]) kept[k] = text(m[k]);
   }
   if (Array.isArray(m.steps)) kept.steps = m.steps.filter((s) => typeof s === "string");

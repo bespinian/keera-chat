@@ -40,6 +40,9 @@ type Message struct {
 	// Tokens is the context used after this reply. It includes reasoning,
 	// which is not sent back, so it overcounts slightly.
 	Tokens int `json:"tokens,omitempty"`
+	// Request is the gateway's id for the request. It finds the request, with
+	// its cost and the rules applied, in the gateway's request log.
+	Request string `json:"request,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 }

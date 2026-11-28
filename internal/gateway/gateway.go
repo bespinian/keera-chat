@@ -23,6 +23,9 @@ import (
 // ControlPrefix is the control API's path.
 const ControlPrefix = "/control"
 
+// RequestIDHeader carries the gateway's id for a request.
+const RequestIDHeader = "X-Request-Id"
+
 // ClientName tells chat's requests apart from the panel's playground.
 const ClientName = "keera-chat"
 
@@ -86,6 +89,8 @@ type Error struct {
 	Message string
 	// Detail is the original text when Message replaced it.
 	Detail string
+	// RequestID finds the refusal in the gateway's request log.
+	RequestID string
 	// plain means Message is chat's wording, not the gateway's.
 	plain bool
 }
@@ -455,7 +460,9 @@ func readError(res *http.Response) error {
 		} `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&env)
-	return NewError(res.StatusCode, env.Error.Code, env.Error.Message)
+	e := NewError(res.StatusCode, env.Error.Code, env.Error.Message)
+	e.RequestID = res.Header.Get(RequestIDHeader)
+	return e
 }
 
 // unreachable keeps cancellation as is and turns other failures into NoAnswer.

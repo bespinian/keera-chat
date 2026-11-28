@@ -31,7 +31,8 @@ any other request, and the person needs nothing but a browser.
 - **Sends with the person's own key.** Chat never sees a key's secret. It names
   one of the person's keys by its id, and the gateway sends with it through the
   panel's playground route. Their usage, spend and refusals show in the gateway
-  as theirs, under the client **Keera Chat**.
+  as theirs, under the client **Keera Chat**. A refused reply links to its
+  request there, which shows why.
 - **Offers only what the person may use.** The model menu lists the chat models
   and routers their keys allow. Someone with several keys can pick which one
   pays, and someone with none is told whom to ask.

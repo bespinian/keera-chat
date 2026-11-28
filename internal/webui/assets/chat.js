@@ -547,6 +547,13 @@ export function chatView(app, id, agent = null) {
         copyButton(m),
         m.reasoning ? foldButton(m, i, "showReasoning", icons.thought, "the thought process") : null,
         canRetry && !m.error ? iconButton(icons.retry, "Answer again", () => send({ regenerate: true })) : null,
+        // The gateway shows why a reply was refused.
+        m.request && m.error
+          ? openIn(
+              `${app.me.gateway_url}/requests?request_id=${encodeURIComponent(m.request)}`,
+              "Open request in Keera Gateway",
+            )
+          : null,
         h("span", { class: "msg-model" }, modelName(app, m.model)),
       ),
       m.reasoning && m.showReasoning
@@ -597,6 +604,15 @@ export function chatView(app, id, agent = null) {
           )
         : null,
     ];
+  }
+
+  /** openIn links a reply to where it is seen in full, in a new tab. */
+  function openIn(href, title) {
+    return h(
+      "a",
+      { class: "icon-btn", href, target: "_blank", rel: "noopener", title, "aria-label": title },
+      icon(icons.external),
+    );
   }
 
   function actionsEl(last, ...buttons) {

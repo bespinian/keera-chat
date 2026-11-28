@@ -22,6 +22,8 @@ const (
 	UserID = "user_ada"
 	OrgID  = "org_example"
 	KeyID  = "key_laptop"
+	// RequestID is the id every chat request is answered with.
+	RequestID = "req_test"
 )
 
 type Gateway struct {
@@ -263,6 +265,7 @@ func (g *Gateway) access(w http.ResponseWriter, r *http.Request) {
 //   - anything else: a formatted reply quoting the message. keera-think
 //     thinks first. Usage comes last when requested.
 func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Request-Id", RequestID)
 	if r.URL.Query().Get("key_id") != KeyID {
 		writeError(w, 404, "not_found", "not found")
 		return
