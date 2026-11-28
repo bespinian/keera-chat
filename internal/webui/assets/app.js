@@ -723,6 +723,7 @@ function accountMenu(anchor) {
       icon: icons.shield,
       href: app.me.gateway_url + "/access",
     },
+    app.me.agents_url ? { label: "Keera Agents", icon: agentIcon(), href: app.me.agents_url } : null,
     { label: "Help", icon: icons.docs, href: "https://docs.keera.ch/use/chat" },
     { separator: true },
     { label: "Export chats", icon: icons.download, onClick: exportChats },

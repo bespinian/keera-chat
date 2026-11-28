@@ -312,8 +312,8 @@ let openMenu = null;
 
 /** menu opens a list of actions next to anchor. Each item is
  *  { label, icon, onClick, href, danger, checked, hint }, { separator: true },
- *  { heading }, or a node. href opens in a new tab. A second click on the
- *  anchor closes it. */
+ *  { heading }, a node, or null, which is skipped. href opens in a new tab.
+ *  A second click on the anchor closes it. */
 export function menu(anchor, items, { up = false, wide = false } = {}) {
   if (openMenu && anchor.getAttribute("aria-expanded") === "true") {
     closeMenu();
@@ -325,6 +325,7 @@ export function menu(anchor, items, { up = false, wide = false } = {}) {
     role: "menu",
   });
   for (const item of items) {
+    if (!item) continue;
     if (item instanceof Node) {
       list.append(item);
       continue;
