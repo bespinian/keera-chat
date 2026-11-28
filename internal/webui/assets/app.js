@@ -49,6 +49,7 @@ const app = {
   chooseAgent,
   chooseEffort,
   chooseFor,
+  chooseNew,
   saw,
   go,
 };
@@ -56,7 +57,7 @@ const app = {
 /* ------------------------------------------------------------------ boot */
 
 async function boot() {
-  keepAskedAgent();
+  keepAsked();
   whenSignedOut(signIn);
   try {
     app.me = await api.me();
@@ -315,41 +316,47 @@ function route() {
   // Already shown: a new chat that just got its id, or the same link.
   if (app.view && id && app.view.id === id) return;
   if (app.view) app.view.destroy();
-  app.view = chatView(app, id, id ? null : takeAskedAgent());
+  app.view = chatView(app, id, id ? null : takeAsked());
   replace(els.main, app.view.el);
   paintList();
   // Not on phones, where focus opens the keyboard.
   if (matchMedia("(min-width: 769px)").matches) app.view.focus();
 }
 
-// A link such as /?agent=<id>, from an agent's page in Keera Agents, starts a
-// chat with that agent. The sign-in drops the query, so the id waits in this
-// tab's session storage until a new chat takes it.
-const askedAgent = "keera.chat.agent";
-// askedAgentHere holds the id when session storage cannot.
-let askedAgentHere = null;
+// A link such as /?agent=<id>, from an agent's page in Keera Agents, or
+// /?model=<alias>, from a model's page in Keera Gateway, starts a chat with
+// it. The sign-in drops the query, so the ask waits in this tab's session
+// storage until a new chat takes it.
+const askedKey = "keera.chat.asked";
+// askedHere holds the ask when session storage cannot.
+let askedHere = null;
 
-function keepAskedAgent() {
-  const id = new URLSearchParams(location.search).get("agent");
-  if (!id) return;
+function keepAsked() {
+  const q = new URLSearchParams(location.search);
+  const agent = q.get("agent");
+  const model = q.get("model");
+  const asked = agent ? { agent } : model ? { model } : null;
+  if (!asked) return;
   try {
-    sessionStorage.setItem(askedAgent, id);
+    sessionStorage.setItem(askedKey, JSON.stringify(asked));
   } catch {
     // Without storage, the link only works when already signed in.
-    askedAgentHere = id;
+    askedHere = asked;
   }
 }
 
-function takeAskedAgent() {
-  let id = askedAgentHere;
-  askedAgentHere = null;
+/** takeAsked returns { agent } or { model } once, or null. */
+function takeAsked() {
+  let asked = askedHere;
+  askedHere = null;
   try {
-    id ||= sessionStorage.getItem(askedAgent);
-    sessionStorage.removeItem(askedAgent);
+    const kept = sessionStorage.getItem(askedKey);
+    sessionStorage.removeItem(askedKey);
+    asked ||= JSON.parse(kept);
   } catch {
-    // See keepAskedAgent.
+    // See keepAsked.
   }
-  return id;
+  return asked;
 }
 
 /* ------------------------------------------------------------------ model */
@@ -383,6 +390,14 @@ function chooseAgent(id) {
   if (!agent) return choose(null, null);
   app.choice = { agent };
   paintPicker();
+}
+
+/** chooseNew picks where a new chat's first message goes: what a link asked
+ *  for, else the agent of the chat just left, else the last pick. */
+function chooseNew(asked) {
+  if (asked) return asked.agent ? chooseAgent(asked.agent) : choose(asked.model);
+  const agent = app.choice?.agent?.id || remembered("agent");
+  agent ? chooseAgent(agent) : choose();
 }
 
 /** chooseEffort sets how hard the chosen model thinks, and remembers it for
@@ -447,6 +462,7 @@ function modelMenu(anchor) {
     checked: m.alias === c.model?.alias,
     onClick: () => {
       remember("model", m.alias);
+      remember("agent", "");
       choose(m.alias);
       app.view?.render();
     },
@@ -461,6 +477,7 @@ function modelMenu(anchor) {
         icon: agentIcon(a.icon),
         checked: a.id === c.agent?.id,
         onClick: () => {
+          remember("agent", a.id);
           chooseAgent(a.id);
           app.view?.render();
         },

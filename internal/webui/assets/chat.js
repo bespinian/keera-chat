@@ -49,8 +49,9 @@ export const efforts = [
   { value: "high", label: "High", hint: "Thinks longest, for hard questions" },
 ];
 
-/** chatView shows conversation id, or a new chat with agent, if given. */
-export function chatView(app, id, agent = null) {
+/** chatView shows conversation id, or a new chat with what was asked for,
+ *  { agent } or { model }, if anything. */
+export function chatView(app, id, asked = null) {
   const view = {
     id,
     el: null,
@@ -1073,7 +1074,7 @@ export function chatView(app, id, agent = null) {
   }
 
   // Before the first paint, which shows the composer only with a model.
-  if (!id) agent ? app.chooseAgent(agent) : app.choose(null, null);
+  if (!id) app.chooseNew(asked);
   render();
   if (id) load();
   return view;

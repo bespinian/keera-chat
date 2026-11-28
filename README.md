@@ -35,7 +35,9 @@ any other request, and the person needs nothing but a browser.
   request there, which shows why.
 - **Offers only what the person may use.** The model menu lists the chat models
   and routers their keys allow. Someone with several keys can pick which one
-  pays, and someone with none is told whom to ask.
+  pays, and someone with none is told whom to ask. A link to
+  `/?model=<alias>`, such as the **Chat** button on a model's page in Keera
+  Gateway, starts a chat with that model.
 - **Lets people choose the effort.** For a model whose capabilities in the
   gateway include **Reasoning effort**, the model menu offers low, medium or
   high effort. Each chat keeps its own.
@@ -62,8 +64,9 @@ any other request, and the person needs nothing but a browser.
   A link to `/?agent=<id>`, such as the **Chat**
   button on an agent's page in Keera Agents, starts a chat with that agent.
 - **Shows the budget before it runs out.** The account menu shows how much of
-  the tightest budget above the person's key is spent. A refusal, such as a
-  spent budget, shows in the conversation in the gateway's own words.
+  the tightest budget above the person's key is spent, and links to their
+  usage in the gateway. A refusal, such as a spent budget, shows in the
+  conversation in the gateway's own words.
 
 How to use it is in the [user docs](https://docs.keera.ch/use/chat), which the
 account menu links to as **Help**.
