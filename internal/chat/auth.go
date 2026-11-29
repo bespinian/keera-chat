@@ -23,7 +23,7 @@ import (
 
 const (
 	sessionCookie = "keera_chat"
-	loginCookie   = "keera_chat_login"
+	signInCookie  = "keera_chat_login"
 	// errorCookie holds why a sign-in failed, until the screen shows it.
 	errorCookie = "keera_chat_error"
 	// askedCookie says the gateway was already asked this browser session
@@ -32,9 +32,9 @@ const (
 	// browser signed in to the gateway's panel.
 	askedCookie = "keera_chat_asked"
 
-	// loginTTL matches the gateway's. People leave consent screens open.
-	loginTTL = 15 * time.Minute
-	errorTTL = time.Minute
+	// signInTTL matches the gateway's. People leave consent screens open.
+	signInTTL = 15 * time.Minute
+	errorTTL  = time.Minute
 
 	// callbackPath must be on KEERA_CHAT_URL or a loopback address, or the
 	// gateway refuses it.
@@ -46,8 +46,9 @@ type session struct {
 	Expires int64  `json:"x"`
 }
 
-// pending is the login cookie, held while the person is at the gateway.
-type pending struct {
+// signInState is the sign-in cookie, held while the person is at the
+// gateway.
+type signInState struct {
 	State    string `json:"s"`
 	Verifier string `json:"v"`
 	Expires  int64  `json:"x"`
@@ -79,12 +80,13 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	p := pending{
-		State: randomToken(), Verifier: randomToken(),
-		Expires: time.Now().Add(loginTTL).Unix(),
+// signIn sends the browser to the gateway to sign in.
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	p := signInState{
+		State: randomVerifier(), Verifier: randomVerifier(),
+		Expires: time.Now().Add(signInTTL).Unix(),
 	}
-	if err := s.setSealed(w, loginCookie, "/auth", p, loginTTL); err != nil {
+	if err := s.setSealed(w, signInCookie, "/auth", p, signInTTL); err != nil {
 		s.failed(w, r, err)
 		return
 	}
@@ -107,17 +109,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 // callback redeems the one-time code the gateway sent back.
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
-	var p pending
-	ok := s.readSealed(r, loginCookie, &p)
-	s.clearCookie(w, loginCookie, "/auth")
+	var p signInState
+	ok := s.readSealed(r, signInCookie, &p)
+	s.clearCookie(w, signInCookie, "/auth")
 	q := r.URL.Query()
 	switch {
 	case !ok || time.Now().Unix() > p.Expires:
-		s.failSignIn(w, r, "this sign-in took too long, or was started in another browser; try again")
+		s.failSignIn(w, r, "This sign-in took too long, or was started in another browser. Try again.")
 		return
 	// The state stops a link from signing someone in as somebody else.
 	case subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(p.State)) != 1:
-		s.failSignIn(w, r, "this sign-in was not the one this browser started; try again")
+		s.failSignIn(w, r, "This sign-in was not the one this browser started. Try again.")
 		return
 	// Asked silently and not signed in at the gateway: no error, the screen
 	// shows the ways to sign in.
@@ -125,7 +127,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	case q.Get("code") == "":
-		s.failSignIn(w, r, "the sign-in came back without a code; try again")
+		s.failSignIn(w, r, "The sign-in came back without a code. Try again.")
 		return
 	}
 
@@ -141,7 +143,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	ttl := time.Until(tok.ExpiresAt)
 	if ttl <= 0 {
-		s.failSignIn(w, r, "the gateway issued a sign-in that has already expired; try again")
+		s.failSignIn(w, r, "The gateway issued a sign-in that has already expired. Try again.")
 		return
 	}
 	if err := s.setSealed(w, sessionCookie, "/", session{
@@ -156,12 +158,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// logout ends the sign-in at the gateway too, so a copied cookie is useless.
-func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+// signOut ends the sign-in at the gateway too, so a copied cookie is useless.
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	if sess, ok := s.readSession(r); ok {
 		s.forget(sess.Token)
 		if err := s.gw.Logout(r.Context(), sess.Token); err != nil && !gateway.IsUnauthorized(err) {
-			s.log.Warn("the gateway did not confirm a sign-out", "error", err)
+			s.log.Warn("the gateway did not confirm a sign-out", "path", r.URL.Path, "error", err)
 		}
 	}
 	s.clearSession(w)
@@ -237,8 +239,9 @@ func (s *Server) cookie(name, value, path string, maxAge int) *http.Cookie {
 
 // ------------------------------------------------------------ secrets
 
-// randomToken has the shape of a PKCE verifier.
-func randomToken() string {
+// randomVerifier has the shape of a PKCE verifier. It also serves as the
+// state.
+func randomVerifier() string {
 	var b [32]byte
 	_, _ = rand.Read(b[:])
 	return base64.RawURLEncoding.EncodeToString(b[:])

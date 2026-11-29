@@ -30,13 +30,20 @@ const RequestIDHeader = "X-Request-Id"
 const ClientName = "keera-chat"
 
 // NoAnswer is shown when the gateway is unreachable or its answer unreadable.
-const NoAnswer = "Keera Gateway did not answer; try again in a moment"
+const NoAnswer = "Keera Gateway did not answer. Try again in a moment."
 
 // TooLarge is shown when a conversation is too large to send.
-const TooLarge = "This chat is too large to send. Start a new chat, or attach fewer or smaller images."
+const TooLarge = "This chat is too large to send. Start a new chat, or attach fewer or smaller files."
 
-// callTimeout bounds every call but Chat, whose reply can take minutes.
-const callTimeout = 20 * time.Second
+// CallTimeout bounds every call but Chat, whose reply can take minutes.
+const CallTimeout = 20 * time.Second
+
+// MaxAnswerBytes and MaxErrorBytes limit how much of an answer or a refusal
+// is read.
+const (
+	MaxAnswerBytes = 16 << 20
+	MaxErrorBytes  = 64 << 10
+)
 
 type Client struct {
 	base string
@@ -45,15 +52,16 @@ type Client struct {
 
 // New returns a client for the gateway at base, such as http://gateway:8080.
 func New(base string) *Client {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.MaxIdleConnsPerHost = 32
-	return &Client{base: strings.TrimRight(base, "/"), http: NewHTTPClient(t)}
+	return &Client{base: strings.TrimRight(base, "/"), http: NewHTTPClient()}
 }
 
 // NewHTTPClient returns a client that does not follow redirects. A redirect
 // means a proxy's sign-in page. Following it would drop the token and parse
-// HTML as JSON.
-func NewHTTPClient(t http.RoundTripper) *http.Client {
+// HTML as JSON. It keeps more idle connections than the default, since a
+// page load makes several calls at once.
+func NewHTTPClient() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 32
 	return &http.Client{
 		Transport:     t,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -160,6 +168,16 @@ func plain(status int, code, model string) string {
 		return model + " is not working right now. Try again in a little while."
 	}
 	return "Something went wrong. Try again."
+}
+
+// controlMessage words a refusal of a control call that the gateway did not
+// word itself, such as a proxy's page. plain speaks of models, and no model
+// is involved there.
+func controlMessage(status int) string {
+	if status >= 500 {
+		return NoAnswer
+	}
+	return "Keera Gateway could not do this. Reload the page and try again."
 }
 
 // Code is an error code. A numeric code, such as vLLM's, is ignored rather
@@ -408,7 +426,7 @@ func (c *Client) Chat(ctx context.Context, token, keyID string, body []byte) (*h
 }
 
 func (c *Client) call(ctx context.Context, method, path, token string, in, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
 	defer cancel()
 
 	req, err := NewJSONRequest(ctx, method, c.base+ControlPrefix+path, in)
@@ -416,15 +434,18 @@ func (c *Client) call(ctx context.Context, method, path, token string, in, out a
 		return err
 	}
 	res, err := c.send(req, token)
+	if e, ok := errors.AsType[*Error](err); ok && e.plain {
+		e.Message = controlMessage(e.Status)
+	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if out == nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, MaxErrorBytes))
 		return nil
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, MaxAnswerBytes)).Decode(out); err != nil {
 		return fmt.Errorf("reading Keera Gateway's answer to %s %s: %w", method, path, err)
 	}
 	return nil
@@ -441,7 +462,7 @@ func (c *Client) send(req *http.Request, token string) (*http.Response, error) {
 	req.Header.Set("User-Agent", ClientName)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, unreachable(err)
+		return nil, Unreachable(err, NoAnswer)
 	}
 	if res.StatusCode/100 != 2 {
 		defer func() { _ = res.Body.Close() }()
@@ -459,16 +480,17 @@ func readError(res *http.Response) error {
 			Code    Code   `json:"code"`
 		} `json:"error"`
 	}
-	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&env)
+	_ = json.NewDecoder(io.LimitReader(res.Body, MaxErrorBytes)).Decode(&env)
 	e := NewError(res.StatusCode, env.Error.Code, env.Error.Message)
 	e.RequestID = res.Header.Get(RequestIDHeader)
 	return e
 }
 
-// unreachable keeps cancellation as is and turns other failures into NoAnswer.
-func unreachable(err error) error {
+// Unreachable keeps cancellation as is and turns other failures of a call
+// into a 502 with noAnswer.
+func Unreachable(err error, noAnswer string) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	return &Error{Status: http.StatusBadGateway, Message: NoAnswer}
+	return &Error{Status: http.StatusBadGateway, Message: noAnswer}
 }

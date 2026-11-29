@@ -94,7 +94,7 @@ func (g *Gateway) Revoke() {
 func (g *Gateway) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /control/auth/config", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"sso":       true,
 			"providers": []map[string]any{{"name": "example", "label": "Example ID"}},
 			"passkeys":  true,
@@ -106,7 +106,7 @@ func (g *Gateway) Handler() http.Handler {
 		g.mu.Lock()
 		delete(g.tokens, bearer(r))
 		g.mu.Unlock()
-		writeJSON(w, 200, map[string]any{})
+		writeJSON(w, http.StatusOK, map[string]any{})
 	}))
 	mux.HandleFunc("GET /control/v1/me", g.authed(g.me))
 	mux.HandleFunc("POST /control/v1/me/org", g.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -117,11 +117,11 @@ func (g *Gateway) Handler() http.Handler {
 		g.mu.Lock()
 		g.orgID = in.OrgID
 		g.mu.Unlock()
-		writeJSON(w, 200, map[string]any{"ok": true})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	}))
 	mux.HandleFunc("GET /control/v1/access", g.authed(g.access))
 	mux.HandleFunc("GET /control/v1/models", g.authed(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"data": []map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{"data": []map[string]any{
 			{
 				"alias": "keera-speed", "kind": "chat", "enabled": true, "display_name": "Keera Speed",
 				"description": "Quick answers for everyday questions", "max_context_tokens": 131072,
@@ -137,7 +137,7 @@ func (g *Gateway) Handler() http.Handler {
 		}})
 	}))
 	mux.HandleFunc("GET /control/v1/routers", g.authed(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"data": []map[string]any{
+		writeJSON(w, http.StatusOK, map[string]any{"data": []map[string]any{
 			{
 				"alias": "keera-auto", "display_name": "Keera Auto",
 				"description": "Picks Speed or Think for each message",
@@ -192,12 +192,12 @@ func (g *Gateway) redeem(w http.ResponseWriter, r *http.Request) {
 	delete(g.codes, in.Code)
 	sum := sha256.Sum256([]byte(in.Verifier))
 	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != challenge {
-		writeError(w, 401, "invalid_code", "this sign-in has expired or was already completed")
+		writeError(w, http.StatusUnauthorized, "invalid_code", "this sign-in has expired or was already completed")
 		return
 	}
 	token := "keera_cli_" + rand.Text()
 	g.tokens[token] = true
-	writeJSON(w, 200, map[string]any{"token": token, "expires_at": time.Now().Add(30 * 24 * time.Hour)})
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires_at": time.Now().Add(30 * 24 * time.Hour)})
 }
 
 func (g *Gateway) authed(next http.HandlerFunc) http.HandlerFunc {
@@ -206,7 +206,7 @@ func (g *Gateway) authed(next http.HandlerFunc) http.HandlerFunc {
 		ok := g.tokens[bearer(r)]
 		g.mu.Unlock()
 		if !ok {
-			writeError(w, 401, "unauthenticated", "sign in, or send the operator key")
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in, or send the operator key")
 			return
 		}
 		next(w, r)
@@ -218,7 +218,7 @@ func (g *Gateway) me(w http.ResponseWriter, r *http.Request) {
 	org, agentsURL := g.orgID, g.agentsURL
 	g.mu.Unlock()
 	names := map[string]string{OrgID: "Example AG", "org_lab": "Example Lab"}
-	writeJSON(w, 200, map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"user_id": UserID, "email": "ada@example.ch",
 		"name": "Ada Lovelace", "role": "member", "org_id": org, "org_name": names[org],
 		"agents_url": agentsURL,
@@ -233,7 +233,7 @@ func (g *Gateway) me(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) access(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	resets := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-	writeJSON(w, 200, map[string]any{"keys": []map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{"keys": []map[string]any{
 		{
 			"id": KeyID, "org_id": OrgID, "name": "Laptop", "prefix": "kg_ab12", "kind": "standard",
 			"state": "active", "project_name": "Research",
@@ -267,12 +267,12 @@ func (g *Gateway) access(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", RequestID)
 	if r.URL.Query().Get("key_id") != KeyID {
-		writeError(w, 404, "not_found", "not found")
+		writeError(w, http.StatusNotFound, "not_found", "not found")
 		return
 	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, 400, "invalid_request", err.Error())
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 	g.mu.Lock()
@@ -284,27 +284,27 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 	lower := strings.ToLower(last)
 	switch {
 	case model != "keera-speed" && model != "keera-think" && model != "keera-auto":
-		writeError(w, 403, "model_not_allowed", "this key may not use "+model)
+		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not use "+model)
 		return
 	case strings.Contains(lower, "budget"):
-		writeError(w, 429, "budget_exceeded",
+		writeError(w, http.StatusTooManyRequests, "budget_exceeded",
 			"the monthly budget of project Research is spent; it starts again on 1 November")
 		return
 	case strings.Contains(lower, "too long"):
-		writeJSON(w, 400, map[string]any{"error": map[string]any{
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
 			"message": "prompt is too long: 140000 tokens > 131072 maximum. That is the least this " +
 				"request can be, and '" + model + "' holds no more; compact the conversation or start a new one",
 			"type": "invalid_request_error", "code": "context_length_exceeded",
 		}})
 		return
 	case strings.Contains(lower, "overloaded"):
-		writeJSON(w, 503, map[string]any{"error": map[string]any{
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{
 			"message": "The engine is currently overloaded, please try again later.",
 			"type":    "ServiceUnavailableError", "code": 503,
 		}})
 		return
 	case strings.Contains(lower, "credentials"):
-		writeJSON(w, 401, map[string]any{"error": map[string]any{
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]any{
 			"message": "Incorrect API key provided: sk-proj-****abcd.",
 			"type":    "invalid_request_error", "code": "invalid_api_key",
 		}})

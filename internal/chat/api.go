@@ -132,7 +132,7 @@ func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
 		if gateway.IsUnauthorized(err) {
 			return nil, err
 		}
-		s.log.Warn("reading the routers failed", "error", err)
+		s.log.Warn("reading the routers failed", "path", r.URL.Path, "error", err)
 	}
 	for _, rt := range routers {
 		reaches := rt.Reaches()

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/bespinian/keera-chat/internal/agents"
 )
@@ -23,7 +24,7 @@ func (s *Server) withAgents(next func(http.ResponseWriter, *http.Request, *calle
 	return func(w http.ResponseWriter, r *http.Request, c *caller) {
 		base := s.agentsBase(c)
 		if base == "" {
-			writeError(w, http.StatusNotFound, "no_agents", "Keera Agents is not connected to this Keera Gateway")
+			writeError(w, http.StatusNotFound, "no_agents", "Keera Agents is not connected to this Keera Gateway.")
 			return
 		}
 		next(w, r, c, base)
@@ -39,7 +40,7 @@ func (s *Server) offeredAgents(r *http.Request, c *caller) []agents.Agent {
 	}
 	list, err := s.agents.Agents(r.Context(), base, c.token)
 	if err != nil {
-		s.log.Warn("reading the agents failed", "error", err)
+		s.log.Warn("reading the agents failed", "path", r.URL.Path, "error", err)
 		return []agents.Agent{}
 	}
 	if list == nil {
@@ -83,13 +84,17 @@ func (s *Server) tellAgent(w http.ResponseWriter, r *http.Request, c *caller, ba
 	if !s.readJSON(w, r, &in) {
 		return
 	}
-	if msg := checkAttachments(in.Images, in.Files); msg != "" {
+	msg := checkAttachments(in.Images, in.Files)
+	if strings.TrimSpace(in.Text) == "" && len(in.Images) == 0 && len(in.Files) == 0 {
+		msg = writeFirst
+	}
+	if msg != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 	t, err := s.agents.Send(r.Context(), base, c.token, r.PathValue("id"), in)
 	if err != nil {
-		s.gatewayFailed(w, r, err)
+		s.agentsFailed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, taskOut(t, nil, 0))
@@ -99,7 +104,7 @@ func (s *Server) agentTask(w http.ResponseWriter, r *http.Request, c *caller, ba
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	t, events, err := s.agents.Events(r.Context(), base, c.token, r.PathValue("id"), after)
 	if err != nil {
-		s.gatewayFailed(w, r, err)
+		s.agentsFailed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, taskOut(t, events, after))
@@ -108,7 +113,7 @@ func (s *Server) agentTask(w http.ResponseWriter, r *http.Request, c *caller, ba
 func (s *Server) cancelAgentTask(w http.ResponseWriter, r *http.Request, c *caller, base string) {
 	t, err := s.agents.Cancel(r.Context(), base, c.token, r.PathValue("id"))
 	if err != nil {
-		s.gatewayFailed(w, r, err)
+		s.agentsFailed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, taskOut(t, nil, 0))

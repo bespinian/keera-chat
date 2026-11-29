@@ -9,30 +9,26 @@ package agents
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bespinian/keera-chat/internal/gateway"
 )
 
 // NoAnswer is shown when Keera Agents is unreachable or its answer
 // unreadable.
-const NoAnswer = "Keera Agents did not answer; try again in a moment"
-
-const callTimeout = 20 * time.Second
+const NoAnswer = "Keera Agents did not answer. Try again in a moment."
 
 type Client struct {
 	http *http.Client
 }
 
 func New() *Client {
-	return &Client{http: gateway.NewHTTPClient(nil)}
+	return &Client{http: gateway.NewHTTPClient()}
 }
 
 // Agent is one the person may give work to.
@@ -120,7 +116,7 @@ func (c *Client) Cancel(ctx context.Context, base, token, taskID string) (Task, 
 }
 
 func (c *Client) call(ctx context.Context, method, base, path, token string, in, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, gateway.CallTimeout)
 	defer cancel()
 
 	req, err := gateway.NewJSONRequest(ctx, method, strings.TrimRight(base, "/")+path, in)
@@ -132,16 +128,13 @@ func (c *Client) call(ctx context.Context, method, base, path, token string, in,
 
 	res, err := c.http.Do(req)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return err
-		}
-		return &gateway.Error{Status: http.StatusBadGateway, Message: NoAnswer}
+		return gateway.Unreachable(err, NoAnswer)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode/100 != 2 {
 		return readError(res)
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, gateway.MaxAnswerBytes)).Decode(out); err != nil {
 		return fmt.Errorf("reading Keera Agents' answer to %s %s: %w", method, path, err)
 	}
 	return nil
@@ -151,7 +144,8 @@ func (c *Client) call(ctx context.Context, method, base, path, token string, in,
 const Rejected = "Keera Agents did not accept your sign-in. Reload the page, or ask your administrator."
 
 // readError reads Keera Agents' {"error": {"code", "message"}}, the
-// gateway's shape. Anything else, such as a proxy's page, keeps the status.
+// gateway's shape. Anything else, such as a proxy's page, is a 502 with
+// NoAnswer.
 func readError(res *http.Response) error {
 	// Chat checks the sign-in with the gateway. Passing on Keera Agents' 401
 	// as a rejected sign-in would sign the person out of chat, and back in,
@@ -165,7 +159,7 @@ func readError(res *http.Response) error {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	_ = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&env)
+	_ = json.NewDecoder(io.LimitReader(res.Body, gateway.MaxErrorBytes)).Decode(&env)
 	if env.Error.Message == "" {
 		return &gateway.Error{Status: http.StatusBadGateway, Message: NoAnswer}
 	}

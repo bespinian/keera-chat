@@ -98,7 +98,7 @@ func TestRefusals(t *testing.T) {
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := answer(t, tt.status, tt.body).Access(t.Context(), "t")
+			_, err := answer(t, tt.status, tt.body).Chat(t.Context(), "t", "key", []byte(`{}`))
 			e := gatewayError(t, err)
 			if e.Status != tt.status || e.Code != tt.code || !strings.HasPrefix(e.Message, tt.msg) ||
 				e.Detail != tt.detail {
@@ -109,6 +109,20 @@ func TestRefusals(t *testing.T) {
 				t.Errorf("IsUnauthorized = %v", !tt.unauthorize)
 			}
 		})
+	}
+}
+
+// A control call involves no model, so a refusal the gateway did not word
+// does not speak of one.
+func TestControlRefusals(t *testing.T) {
+	for status, want := range map[int]string{
+		http.StatusServiceUnavailable: NoAnswer,
+		http.StatusBadRequest:         "Keera Gateway could not do this. Reload the page and try again.",
+	} {
+		_, err := answer(t, status, `<html>no</html>`).Access(t.Context(), "t")
+		if e := gatewayError(t, err); e.Status != status || e.Message != want {
+			t.Errorf("%d: err = %d %q, want %q", status, e.Status, e.Message, want)
+		}
 	}
 }
 

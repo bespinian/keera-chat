@@ -67,7 +67,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 	if in.ModelName == "" {
 		in.ModelName = in.Model
 	}
-	reply := Message{Role: "assistant", Model: in.Model, CreatedAt: time.Now().UTC()}
+	reply := replyOut{Role: "assistant", Model: in.Model, CreatedAt: time.Now().UTC()}
 	res, err := s.gw.Chat(ctx, c.token, in.KeyID, body)
 	if gateway.IsUnauthorized(err) {
 		s.gatewayFailed(w, r, err)
@@ -92,27 +92,30 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 	out.send("done", reply)
 }
 
+// writeFirst refuses a message with nothing in it.
+const writeFirst = "Write a message first."
+
 // check returns why a conversation cannot be sent, or "".
 func check(in replyIn) string {
 	if in.Model == "" || in.KeyID == "" {
-		return "choose a model to send to"
+		return "Choose a model to send to."
 	}
 	if !slices.Contains([]string{"", "low", "medium", "high"}, in.Effort) {
-		return "the effort must be low, medium or high"
+		return "The effort must be low, medium or high."
 	}
 	var last turn
 	if n := len(in.Messages); n > 0 {
 		last = in.Messages[n-1]
 	}
 	if last.Role != "user" {
-		return "there is no message to answer"
+		return "There is no message to answer."
 	}
 	if strings.TrimSpace(last.Content) == "" && len(last.Images) == 0 && len(last.Files) == 0 {
-		return "write a message first"
+		return writeFirst
 	}
 	for _, m := range in.Messages {
 		if m.Role != "user" && m.Role != "assistant" {
-			return "the conversation could not be read; reload the page"
+			return "The chat could not be read. Reload the page."
 		}
 		if msg := checkAttachments(m.Images, m.Files); msg != "" {
 			return msg
@@ -125,19 +128,19 @@ func check(in replyIn) string {
 // when nothing is.
 func checkAttachments(images []string, files []agents.File) string {
 	if len(images) > maxImages {
-		return fmt.Sprintf("attach at most %d images to one message", maxImages)
+		return fmt.Sprintf("Attach at most %d images to one message.", maxImages)
 	}
 	for _, img := range images {
 		if !validImage(img) {
-			return "images must be PNG, JPEG, GIF or WebP"
+			return "Images must be PNG, JPEG, GIF or WebP."
 		}
 	}
 	if len(files) > maxFiles {
-		return fmt.Sprintf("attach at most %d files to one message", maxFiles)
+		return fmt.Sprintf("Attach at most %d files to one message.", maxFiles)
 	}
 	for _, f := range files {
 		if len(f.Text) > maxFileBytes {
-			return fmt.Sprintf("%s is larger than %d KB", f.Name, maxFileBytes>>10)
+			return fmt.Sprintf("%s is larger than %d KB.", f.Name, maxFileBytes>>10)
 		}
 	}
 	return ""
@@ -185,7 +188,7 @@ type delta struct {
 
 // stream forwards the answer to the page and gathers it into reply. Stopping
 // cancels ctx, which also ends the request to the gateway.
-func (s *Server) stream(ctx context.Context, res *http.Response, out *events, reply *Message, model string) {
+func (s *Server) stream(ctx context.Context, res *http.Response, out *events, reply *replyOut, model string) {
 	defer func() { _ = res.Body.Close() }()
 
 	var text, thought strings.Builder
@@ -222,7 +225,7 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 	if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt == "application/json" {
 		var c chunk
 		if err := json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(&c); err != nil {
-			reply.Error = "the reply could not be read; try again"
+			reply.Error = "The reply could not be read. Try again."
 			return
 		}
 		apply(c)
@@ -254,8 +257,8 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 				case ctx.Err() != nil:
 					reply.Stopped = true
 				case readErr != nil && reply.Error == "":
-					s.log.Warn("a reply was cut off", "error", readErr)
-					reply.Error = "the reply was cut off before it finished; try again"
+					s.log.Warn("a reply was cut off", "model", model, "error", readErr)
+					reply.Error = "The reply was cut off before it finished. Try again."
 				}
 				return
 			}

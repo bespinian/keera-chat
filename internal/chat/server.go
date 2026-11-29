@@ -5,6 +5,7 @@
 package chat
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -58,9 +59,9 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	mux.HandleFunc("GET /auth/config", s.authConfig)
-	mux.HandleFunc("GET /auth/login", s.login)
+	mux.HandleFunc("GET /auth/login", s.signIn)
 	mux.HandleFunc("GET /auth/callback", s.callback)
-	mux.HandleFunc("POST /auth/logout", s.logout)
+	mux.HandleFunc("POST /auth/logout", s.signOut)
 
 	api := func(pattern string, h handler) { mux.Handle(pattern, s.signedIn(h)) }
 	api("GET /api/me", s.me)
@@ -72,7 +73,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Unknown API paths get a JSON 404, not the page.
 	notFound := func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "there is no "+r.Method+" "+r.URL.Path)
+		writeError(w, http.StatusNotFound, "not_found", "There is no "+r.Method+" "+r.URL.Path+".")
 	}
 	mux.HandleFunc("/api/", notFound)
 	mux.HandleFunc("/auth/", notFound)
@@ -190,7 +191,7 @@ func sameOrigin(next http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "cross_site",
-			"this request did not come from Keera Chat; reload the page and try again")
+			"This request did not come from Keera Chat. Reload the page and try again.")
 	}))
 	return p.Handler(next)
 }
@@ -245,11 +246,23 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 }
 
 func signedOut(w http.ResponseWriter) {
-	writeError(w, http.StatusUnauthorized, "signed_out", "you are signed out; sign in again")
+	writeError(w, http.StatusUnauthorized, "signed_out", "You are signed out. Sign in again.")
 }
 
-// gatewayFailed passes on the gateway's refusal as it is. Other errors are
-// logged and kept vague. A rejected sign-in also ends the session here.
+// upstream is a service chat calls for the person.
+type upstream struct {
+	name     string // in the log
+	code     string // for its refusals without a code of their own
+	noAnswer string
+}
+
+var (
+	gatewayUpstream = upstream{name: "Keera Gateway", code: "gateway", noAnswer: gateway.NoAnswer}
+	agentsUpstream  = upstream{name: "Keera Agents", code: "agents", noAnswer: agents.NoAnswer}
+)
+
+// gatewayFailed passes on the gateway's refusal. A rejected sign-in also
+// ends the session here.
 func (s *Server) gatewayFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if gateway.IsUnauthorized(err) {
 		if sess, ok := s.readSession(r); ok {
@@ -259,24 +272,32 @@ func (s *Server) gatewayFailed(w http.ResponseWriter, r *http.Request, err error
 		signedOut(w)
 		return
 	}
+	s.upstreamFailed(w, r, err, gatewayUpstream)
+}
+
+// agentsFailed passes on Keera Agents' refusal. Its 401 never ends the
+// sign-in: the gateway decides that.
+func (s *Server) agentsFailed(w http.ResponseWriter, r *http.Request, err error) {
+	s.upstreamFailed(w, r, err, agentsUpstream)
+}
+
+// upstreamFailed passes on a refusal as it is. Other errors are logged and
+// kept vague.
+func (s *Server) upstreamFailed(w http.ResponseWriter, r *http.Request, err error, u upstream) {
 	if e, ok := errors.AsType[*gateway.Error](err); ok {
-		code := e.Code
-		if code == "" {
-			code = "gateway"
-		}
-		writeError(w, e.Status, code, e.Error())
+		writeError(w, e.Status, cmp.Or(e.Code, u.code), e.Error())
 		return
 	}
 	if r.Context().Err() != nil {
 		return
 	}
-	s.log.Warn("calling the gateway failed", "path", r.URL.Path, "error", err)
-	writeError(w, http.StatusBadGateway, "gateway", gateway.NoAnswer)
+	s.log.Warn("calling an upstream failed", "upstream", u.name, "path", r.URL.Path, "error", err)
+	writeError(w, http.StatusBadGateway, u.code, u.noAnswer)
 }
 
 func (s *Server) failed(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "path", r.URL.Path, "error", err)
-	writeError(w, http.StatusInternalServerError, "internal", "something went wrong in Keera Chat; try again")
+	writeError(w, http.StatusInternalServerError, "internal", "Something went wrong in Keera Chat. Try again.")
 }
 
 // readJSON decodes the body into v. On failure it answers and returns false.
@@ -289,7 +310,7 @@ func (s *Server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large", gateway.TooLarge)
 			return false
 		}
-		writeError(w, http.StatusBadRequest, "bad_request", "the request could not be read: "+err.Error())
+		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read: "+err.Error()+".")
 		return false
 	}
 	return true

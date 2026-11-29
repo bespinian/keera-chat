@@ -21,8 +21,8 @@ type turn struct {
 	Failed bool `json:"failed,omitempty"`
 }
 
-// Message is a reply, as the page stores it.
-type Message struct {
+// replyOut is a reply, as the page stores it.
+type replyOut struct {
 	Role      string `json:"role"` // always "assistant"
 	Content   string `json:"content"`
 	Reasoning string `json:"reasoning,omitempty"`

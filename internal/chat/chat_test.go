@@ -79,6 +79,23 @@ func (h *harness) do(method, path string, out any) int {
 	return res.StatusCode
 }
 
+// post sends in as JSON and decodes the answer into out.
+func (h *harness) post(path string, in, out any) int {
+	h.t.Helper()
+	b, _ := json.Marshal(in)
+	req, _ := http.NewRequest(http.MethodPost, h.chat.URL+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := h.c.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if out != nil {
+		_ = json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode
+}
+
 type event struct {
 	name string
 	data json.RawMessage
@@ -156,12 +173,12 @@ func TestSignedOut(t *testing.T) {
 	var out struct {
 		Error struct{ Code string } `json:"error"`
 	}
-	if got := h.do("GET", "/api/me", &out); got != 401 || out.Error.Code != "signed_out" {
+	if got := h.do(http.MethodGet, "/api/me", &out); got != http.StatusUnauthorized || out.Error.Code != "signed_out" {
 		t.Fatalf("GET /api/me signed out = %d %q, want 401 signed_out", got, out.Error.Code)
 	}
 	// The sign-in screen still works.
 	var cfg map[string]any
-	if got := h.do("GET", "/auth/config", &cfg); got != 200 || cfg["passkeys"] != true {
+	if got := h.do(http.MethodGet, "/auth/config", &cfg); got != http.StatusOK || cfg["passkeys"] != true {
 		t.Fatalf("GET /auth/config = %d %v", got, cfg)
 	}
 }
@@ -191,7 +208,7 @@ func TestMe(t *testing.T) {
 		}
 		PendingKeys int `json:"pending_keys"`
 	}
-	if got := h.do("GET", "/api/me", &me); got != 200 {
+	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK {
 		t.Fatalf("GET /api/me = %d", got)
 	}
 	if me.User.ID != gatewaytest.UserID || me.User.Email != "ada@example.ch" || len(me.User.Orgs) != 2 {
@@ -250,7 +267,7 @@ func TestSwitchOrg(t *testing.T) {
 				OrgID string `json:"org_id"`
 			}
 		}
-		if got := h.do("GET", "/api/me", &me); got != 200 {
+		if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK {
 			t.Fatalf("GET /api/me = %d", got)
 		}
 		return me.User.OrgID
@@ -259,14 +276,8 @@ func TestSwitchOrg(t *testing.T) {
 		t.Fatalf("org = %s before switching", got)
 	}
 
-	req, _ := http.NewRequest("POST", h.chat.URL+"/api/org", strings.NewReader(`{"org_id":"org_lab"}`))
-	res, err := h.c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != 200 {
-		t.Fatalf("POST /api/org = %d", res.StatusCode)
+	if got := h.post("/api/org", map[string]string{"org_id": "org_lab"}, nil); got != http.StatusOK {
+		t.Fatalf("POST /api/org = %d", got)
 	}
 	if got := orgOf(); got != "org_lab" {
 		t.Errorf("org = %s after switching, want org_lab at once", got)
@@ -299,10 +310,10 @@ func TestReply(t *testing.T) {
 
 	// A first message, to a model that thinks first.
 	status, evs := h.send(map[string]any{"model": "keera-think", "messages": ask("Hello there")})
-	if status != 200 {
+	if status != http.StatusOK {
 		t.Fatalf("POST /api/chat = %d", status)
 	}
-	var reply Message
+	var reply replyOut
 	done(t, evs, &reply)
 	if !strings.HasPrefix(reply.Content, "Here is what you wrote") || reply.Reasoning == "" ||
 		reply.Finish != "stop" || reply.Model != "keera-think" {
@@ -349,7 +360,7 @@ func TestReply(t *testing.T) {
 	if got := h.gw.LastChat()["reasoning_effort"]; got != "high" {
 		t.Errorf("reasoning_effort = %v, want high", got)
 	}
-	if status, _ := h.send(map[string]any{"effort": "max", "messages": ask("Think harder")}); status != 400 {
+	if status, _ := h.send(map[string]any{"effort": "max", "messages": ask("Think harder")}); status != http.StatusBadRequest {
 		t.Errorf("effort max = %d, want 400", status)
 	}
 
@@ -374,7 +385,7 @@ func TestReply(t *testing.T) {
 		"credentials": {"Are your credentials OK?", "Keera Speed", "Keera Speed is not set up correctly", "Incorrect API key", ""},
 	} {
 		_, evs = h.send(map[string]any{"messages": ask(c.ask), "model_name": c.model})
-		var reply Message
+		var reply replyOut
 		done(t, evs, &reply)
 		if !strings.HasPrefix(reply.Error, c.err) || !strings.HasPrefix(reply.ErrorDetail, c.detail) {
 			t.Errorf("%s: error = %q, detail = %q", name, reply.Error, reply.ErrorDetail)
@@ -382,7 +393,7 @@ func TestReply(t *testing.T) {
 		if reply.Content != c.content {
 			t.Errorf("%s: content = %q, want %q", name, reply.Content, c.content)
 		}
-		if status := h.do("GET", "/api/me", nil); status != http.StatusOK {
+		if status := h.do(http.MethodGet, "/api/me", nil); status != http.StatusOK {
 			t.Errorf("%s: /api/me = %d after the reply", name, status)
 		}
 	}
@@ -420,7 +431,7 @@ func TestRefusedBeforeSending(t *testing.T) {
 		"file too large":  {"messages": []turn{{Role: "user", Files: []agents.File{{Name: "a.txt", Text: strings.Repeat("a", maxFileBytes+1)}}}}},
 		"unknown field":   {"messages": ask("hi"), "temperature": 2},
 	} {
-		if status, _ := h.send(in); status != 400 {
+		if status, _ := h.send(in); status != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", name, status)
 		}
 	}
@@ -500,7 +511,7 @@ func TestAReplyOutlastsTheListenerTimeouts(t *testing.T) {
 
 	// The cookie jar ignores the port, so the session reaches the slow server.
 	_, evs := (&harness{t: t, gw: h.gw, chat: slow, c: h.c}).send(map[string]any{"messages": ask("hi")})
-	var reply Message
+	var reply replyOut
 	done(t, evs, &reply)
 	if reply.Stopped || !strings.HasSuffix(reply.Content, "Anything else?") {
 		t.Fatalf("the reply was cut short: stopped=%v, ends %q", reply.Stopped,
@@ -511,10 +522,10 @@ func TestAReplyOutlastsTheListenerTimeouts(t *testing.T) {
 func TestSignOut(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	if got := h.do("POST", "/auth/logout", nil); got != 200 {
+	if got := h.do(http.MethodPost, "/auth/logout", nil); got != http.StatusOK {
 		t.Fatalf("POST /auth/logout = %d", got)
 	}
-	if got := h.do("GET", "/api/me", nil); got != 401 {
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
 		t.Fatalf("GET /api/me after signing out = %d", got)
 	}
 }
@@ -524,17 +535,17 @@ func TestSignOut(t *testing.T) {
 func TestRevokedAtGateway(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	if got := h.do("GET", "/api/me", nil); got != 200 {
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusOK {
 		t.Fatalf("GET /api/me = %d", got)
 	}
 	h.gw.Revoke()
 	var out struct {
 		Error struct{ Code string } `json:"error"`
 	}
-	if got := h.do("GET", "/api/me", &out); got != 401 || out.Error.Code != "signed_out" {
+	if got := h.do(http.MethodGet, "/api/me", &out); got != http.StatusUnauthorized || out.Error.Code != "signed_out" {
 		t.Fatalf("GET /api/me after revoking = %d %q, want 401 signed_out", got, out.Error.Code)
 	}
-	if got := h.do("GET", "/api/me", nil); got != 401 {
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
 		t.Fatalf("the cookie was not cleared: GET /api/me = %d", got)
 	}
 }
@@ -560,12 +571,12 @@ func TestCallbackChecksState(t *testing.T) {
 	var cfg struct {
 		SignInError string `json:"sign_in_error"`
 	}
-	h.do("GET", "/auth/config", &cfg)
+	h.do(http.MethodGet, "/auth/config", &cfg)
 	if !strings.Contains(cfg.SignInError, "not the one this browser started") {
 		t.Fatalf("sign_in_error = %q, want why the sign-in failed", cfg.SignInError)
 	}
 	cfg.SignInError = ""
-	h.do("GET", "/auth/config", &cfg)
+	h.do(http.MethodGet, "/auth/config", &cfg)
 	if cfg.SignInError != "" {
 		t.Fatalf("sign_in_error = %q the second time, want it shown once", cfg.SignInError)
 	}
@@ -581,7 +592,7 @@ func TestSilentSignIn(t *testing.T) {
 			Silent      bool   `json:"silent"`
 			SignInError string `json:"sign_in_error"`
 		}
-		h.do("GET", "/auth/config", &cfg)
+		h.do(http.MethodGet, "/auth/config", &cfg)
 		if cfg.SignInError != "" {
 			t.Fatalf("sign_in_error = %q, want none", cfg.SignInError)
 		}
@@ -604,7 +615,7 @@ func TestSilentSignIn(t *testing.T) {
 		t.Fatal("a new browser was not asked to sign in silently")
 	}
 	trySilent()
-	if got := h.do("GET", "/api/me", nil); got != 401 {
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
 		t.Fatalf("signed out at the gateway, GET /api/me = %d, want 401", got)
 	}
 	if silent() {
@@ -612,7 +623,7 @@ func TestSilentSignIn(t *testing.T) {
 	}
 
 	h.signIn()
-	if got := h.do("POST", "/auth/logout", nil); got != 200 {
+	if got := h.do(http.MethodPost, "/auth/logout", nil); got != http.StatusOK {
 		t.Fatalf("POST /auth/logout = %d", got)
 	}
 	if silent() {
@@ -624,7 +635,7 @@ func TestSilentSignIn(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
 	h.c.Jar = jar
 	trySilent()
-	if got := h.do("GET", "/api/me", nil); got != 200 {
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusOK {
 		t.Fatalf("after a silent sign-in, GET /api/me = %d, want 200", got)
 	}
 }
@@ -633,14 +644,14 @@ func TestSilentSignIn(t *testing.T) {
 func TestSignInErrorNotFromURL(t *testing.T) {
 	h := newHarness(t)
 	var cfg map[string]any
-	h.do("GET", "/auth/config?sign_in_error=call+us", &cfg)
+	h.do(http.MethodGet, "/auth/config?sign_in_error=call+us", &cfg)
 	if cfg["sign_in_error"] != "" {
 		t.Fatalf("sign_in_error = %v, want none", cfg["sign_in_error"])
 	}
 	// A cookie chat did not seal is ignored too.
 	u, _ := url.Parse(h.chat.URL + "/auth")
 	h.c.Jar.SetCookies(u, []*http.Cookie{{Name: errorCookie, Value: "Y2FsbCB1cw", Path: "/auth"}})
-	h.do("GET", "/auth/config", &cfg)
+	h.do(http.MethodGet, "/auth/config", &cfg)
 	if cfg["sign_in_error"] != "" {
 		t.Fatalf("sign_in_error = %v from a forged cookie, want none", cfg["sign_in_error"])
 	}

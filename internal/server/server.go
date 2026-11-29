@@ -41,7 +41,7 @@ func Run() error {
 	check, cancel := context.WithTimeout(ctx, 5*time.Second)
 	if _, err := gw.AuthConfig(check); err != nil {
 		log.Warn("Keera Gateway does not answer yet; sign-ins will fail until it does",
-			"gateway", cfg.GatewayInternalURL, "error", err)
+			"gateway_internal_url", cfg.GatewayInternalURL, "error", err)
 	}
 	cancel()
 
@@ -68,10 +68,10 @@ func Run() error {
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("Keera Chat is listening", "addr", cfg.Addr, "public_url", cfg.PublicURL,
-			"gateway", cfg.GatewayURL, "version", version.String())
+			"gateway_url", cfg.GatewayURL, "version", version.String())
 		if !strings.HasPrefix(cfg.PublicURL, "http://127.") && !strings.HasPrefix(cfg.PublicURL, "http://[::1]") {
-			log.Info("the gateway must allow this address to sign in; set KEERA_CHAT_URL=" +
-				cfg.PublicURL + " on Keera Gateway")
+			log.Info("the gateway must allow this address to sign in; set KEERA_CHAT_URL on Keera Gateway to it",
+				"public_url", cfg.PublicURL)
 		}
 		errc <- srv.ListenAndServe()
 	}()
