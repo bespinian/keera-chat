@@ -659,7 +659,8 @@ function bucket(iso) {
   const then = new Date(iso);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const days = Math.floor((today - new Date(then).setHours(0, 0, 0, 0)) / 864e5);
+  // Rounded, since a day across a clock change is not 24 hours.
+  const days = Math.round((today - new Date(then).setHours(0, 0, 0, 0)) / 864e5);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return "Previous 7 days";
