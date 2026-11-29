@@ -3,6 +3,7 @@
 import { api, ApiError, whenSignedOut } from "./api.js";
 import { chatView, efforts } from "./chat.js";
 import { chats, idPattern } from "./store.js";
+import { orgChoices, menuOrgs, recentOrgs, noteRecent, pickOrg } from "./orgpicker.js";
 import {
   h,
   icon,
@@ -692,18 +693,7 @@ function accountMenu(anchor) {
   if (b) items.push(budgetEl(b));
   items.push({ separator: true });
 
-  if (u.orgs.length > 1) {
-    items.push({ heading: "Organisation" });
-    for (const o of u.orgs) {
-      items.push({
-        label: o.name,
-        icon: icons.orgs,
-        checked: o.id === u.org_id,
-        onClick: () => switchOrg(o),
-      });
-    }
-    items.push({ separator: true });
-  }
+  items.push(...orgItems());
 
   const themes = { system: "Follows your system", light: "Light", dark: "Dark" };
   items.push(
@@ -729,6 +719,7 @@ function accountMenu(anchor) {
     { label: "Export chats", icon: icons.download, onClick: exportChats },
     { label: "Import chats", icon: icons.upload, onClick: importChats },
     { label: "Delete all chats", icon: icons.trash, danger: true, onClick: deleteAll },
+    { separator: true },
     { label: "Sign out", icon: icons.signout, onClick: signOut },
   );
   menu(anchor, items, { up: true, wide: true });
@@ -772,9 +763,36 @@ function budgetEl(b) {
   );
 }
 
-const switchOrg = guarded(async (o) => {
-  if (o.id === app.me.user.org_id) return;
-  await api.switchOrg(o.id);
+/** orgItems is the account menu's organisation section. It is empty when
+ *  there is no other organisation to switch to. */
+function orgItems() {
+  const choices = orgChoices(app.me.user);
+  if (!choices.length) return [];
+  const { shown, more } = menuOrgs(choices, recentOrgs());
+  return [
+    { heading: "Organisation" },
+    ...shown.map((o) => ({
+      label: o.name,
+      icon: icons.orgs,
+      checked: o.current,
+      onClick: () => switchOrg(o.id),
+    })),
+    more
+      ? {
+          label: "Search organisations",
+          hint: `${choices.length} in all`,
+          icon: icons.search,
+          onClick: () => pickOrg(choices, switchOrg),
+        }
+      : null,
+    { separator: true },
+  ];
+}
+
+const switchOrg = guarded(async (id) => {
+  if (id === app.me.user.org_id) return;
+  await api.switchOrg(id);
+  noteRecent(id);
   // Keys, models and chats belong to the organisation, so start over.
   location.href = "/";
 });

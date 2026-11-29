@@ -180,6 +180,7 @@ code {
 .to-bottom svg,
 .menu-item > svg,
 .menu-check svg,
+.org-option > svg,
 .file-chip svg {
   flex: none;
   width: 16px;
@@ -1618,6 +1619,44 @@ h3.md-h {
   border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   background: var(--surface-2);
+}
+
+/* The searchable list of organisations. See orgpicker.js. */
+.org-picker {
+  display: grid;
+  gap: 10px;
+}
+.org-list {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+  margin: 0 -6px;
+}
+.org-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  cursor: pointer;
+}
+.org-option.active {
+  background: var(--hover);
+}
+.org-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.org-option > svg {
+  color: var(--accent);
+}
+.org-list-none {
+  padding: 14px 9px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .viewer {
