@@ -14,7 +14,10 @@ export function svg(tag, props, ...children) {
 function build(el, props, children) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v === null || v === undefined || v === false) continue;
-    if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    // The CSP silently blocks a style attribute. An object, set through the
+    // DOM, is allowed.
+    if (k === "style" && typeof v !== "object") throw new TypeError("h: style must be an object");
+    if (k === "style") Object.assign(el.style, v);
     else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
@@ -141,14 +144,23 @@ export const icons = {
   thought: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z",
 };
 
-/** iconButton is an icon-only button, labelled for screen readers and hover.
- *  Other props go to the button. */
+/** iconButton is an icon-only button in the common look. An href makes it a
+ *  link that opens in a new tab. Other props go to the element. */
 export function iconButton(path, label, onClick, { class: cls = "", ...props } = {}) {
-  return h(
-    "button",
-    { type: "button", class: "icon-btn " + cls, title: label, "aria-label": label, onClick, ...props },
-    icon(path),
-  );
+  return iconControl(path, label, { class: "icon-btn " + cls, onClick, ...props });
+}
+
+/** iconControl is an icon-only button with a look of its own, labelled the
+ *  same for screen readers and hover. An href makes it a link that opens in
+ *  a new tab. Other props go to the element. */
+export function iconControl(path, label, { href, ...props } = {}) {
+  const attrs = { title: label, "aria-label": label, ...props };
+  return href ? externalLink(href, attrs, icon(path)) : h("button", { type: "button", ...attrs }, icon(path));
+}
+
+/** externalLink opens href in a new tab, which gets no hold on this page. */
+export function externalLink(href, props, ...children) {
+  return h("a", { ...props, href, target: "_blank", rel: "noopener noreferrer" }, ...children);
 }
 
 /* ---------------------------------------------------------------- toasts */
@@ -163,12 +175,12 @@ export function toast(message, tone = "") {
     });
     document.body.append(toastHost);
   }
-  const el = h("div", { class: "toast " + tone }, message);
+  const el = h("div", { class: "toast" + (tone ? " is-" + tone : "") }, message);
   toastHost.append(el);
   setTimeout(() => el.remove(), tone === "bad" ? 7000 : 3000);
 }
 
-export async function copyText(text, what = "Copied") {
+export async function copyText(text, what = "Copied.") {
   try {
     await navigator.clipboard.writeText(text);
     toast(what, "good");
@@ -203,8 +215,8 @@ function showDialog(dialog, onClose = () => {}) {
  *  onSubmit may throw to keep the dialog open. */
 export function modal({ title, body, submit = "Save", danger = false, onSubmit }) {
   return new Promise((resolve) => {
-    const error = h("div", { class: "banner banner-bad", hidden: true });
-    const okBtn = h("button", { class: "btn " + (danger ? "btn-danger" : "btn-primary"), type: "submit" }, submit);
+    const error = h("div", { class: "banner banner-bad", role: "alert", hidden: true });
+    const okBtn = h("button", { class: "btn " + (danger ? "btn-bad" : "btn-primary"), type: "submit" }, submit);
     const form = h(
       "form",
       {
@@ -298,7 +310,7 @@ export function imageButton(src, alt = "", { gallery = [src], at = 0 } = {}) {
     {
       class: "image-open",
       type: "button",
-      title: "Enlarge",
+      title: alt ? `Enlarge ${alt}` : "Enlarge image",
       "aria-label": alt ? `Enlarge ${alt}` : "Enlarge image",
       onClick: () => viewImage(gallery, at, alt),
     },
@@ -309,6 +321,10 @@ export function imageButton(src, alt = "", { gallery = [src], at = 0 } = {}) {
 /* ------------------------------------------------------------------ menu */
 
 let openMenu = null;
+
+/** MENU_ITEMS are what the arrow keys move between, including a node passed
+ *  in with one of these roles. */
+const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 
 /** menu opens a list of actions next to anchor. Each item is
  *  { label, icon, onClick, href, danger, checked, hint }, { separator: true },
@@ -338,31 +354,27 @@ export function menu(anchor, items, { up = false, wide = false } = {}) {
       list.append(h("div", { class: "menu-heading" }, item.heading));
       continue;
     }
-    list.append(
+    const attrs = {
+      class: "menu-item" + (item.danger ? " menu-bad" : ""),
+      role: item.checked === undefined ? "menuitem" : "menuitemradio",
+      "aria-checked": item.checked === undefined ? null : String(!!item.checked),
+      onClick: (e) => {
+        closeMenu();
+        item.onClick?.(e);
+      },
+    };
+    const content = [
+      item.icon ? icon(item.icon) : h("span", { class: "menu-icon-space" }),
       h(
-        item.href ? "a" : "button",
-        {
-          class: "menu-item" + (item.danger ? " menu-danger" : ""),
-          role: item.checked === undefined ? "menuitem" : "menuitemradio",
-          type: item.href ? null : "button",
-          href: item.href || null,
-          target: item.href ? "_blank" : null,
-          rel: item.href ? "noopener" : null,
-          "aria-checked": item.checked === undefined ? null : String(!!item.checked),
-          onClick: (e) => {
-            closeMenu();
-            item.onClick?.(e);
-          },
-        },
-        item.icon ? icon(item.icon) : h("span", { class: "menu-icon-space" }),
-        h(
-          "span",
-          { class: "menu-label" },
-          h("span", {}, item.label),
-          item.hint ? h("span", { class: "menu-hint" }, item.hint) : null,
-        ),
-        item.checked ? h("span", { class: "menu-check" }, icon(icons.check)) : null,
+        "span",
+        { class: "menu-label" },
+        h("span", {}, item.label),
+        item.hint ? h("span", { class: "menu-hint" }, item.hint) : null,
       ),
+      item.checked ? h("span", { class: "menu-check" }, icon(icons.check)) : null,
+    ];
+    list.append(
+      item.href ? externalLink(item.href, attrs, content) : h("button", { type: "button", ...attrs }, content),
     );
   }
   document.body.append(list);
@@ -379,7 +391,7 @@ export function menu(anchor, items, { up = false, wide = false } = {}) {
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const items = [...list.querySelectorAll(".menu-item")];
+      const items = [...list.querySelectorAll(MENU_ITEMS)];
       const i = items.indexOf(document.activeElement);
       const next = e.key === "ArrowDown" ? i + 1 : i - 1;
       items[(next + items.length) % items.length]?.focus();
@@ -396,6 +408,7 @@ export function menu(anchor, items, { up = false, wide = false } = {}) {
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("resize", onResize);
   };
+  // The first action, not a node passed in, such as the budget.
   list.querySelector(".menu-item")?.focus({ preventScroll: true });
 }
 

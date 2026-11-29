@@ -1,7 +1,7 @@
 // The page. / is a new chat, /c/<id> a conversation.
 
 import { api, ApiError, whenSignedOut } from "./api.js";
-import { chatView, efforts } from "./chat.js";
+import { chatView, efforts, routerHint } from "./chat.js";
 import { chats, idPattern } from "./store.js";
 import { orgChoices, menuOrgs, recentOrgs, noteRecent, pickOrg } from "./orgpicker.js";
 import {
@@ -28,6 +28,7 @@ import {
   setTitle,
   idpMark,
   agentIcon,
+  externalLink,
 } from "./ui.js";
 
 setTheme(theme());
@@ -105,8 +106,8 @@ function fitScreen() {
 
 function fatal(err) {
   card(
-    h("div", { class: "banner banner-bad" }, err.message || String(err)),
-    h("button", { class: "btn", onClick: () => location.reload() }, icon(icons.retry), "Try again"),
+    h("div", { class: "banner banner-bad", role: "alert" }, err.message || String(err)),
+    h("button", { class: "btn", type: "button", onClick: () => location.reload() }, icon(icons.retry), "Try again"),
   );
 }
 
@@ -181,7 +182,7 @@ async function signIn() {
             { class: "banner banner-warn" },
             "This Keera Gateway has no way to sign in set up yet. Ask its administrator.",
           )
-        : h("button", { class: "btn", onClick: () => signIn() }, icon(icons.retry), "Try again"),
+        : h("button", { class: "btn", type: "button", onClick: () => signIn() }, icon(icons.retry), "Try again"),
     h("p", { class: "signin-note" }, "Your organisation decides which models you can use and what they may cost."),
   );
 }
@@ -247,7 +248,7 @@ function shell() {
 
   els.shell = h(
     "div",
-    { class: "shell" + (collapsed ? " sidebar-collapsed" : "") },
+    { class: "shell" + (collapsed ? " is-sidebar-collapsed" : "") },
     sidebar,
     h("div", { class: "nav-scrim", onClick: () => setNav(false) }),
     h(
@@ -285,13 +286,13 @@ function shortcutLabel() {
 }
 
 function toggleSidebar(close) {
-  els.shell.classList.toggle("sidebar-collapsed", close);
+  els.shell.classList.toggle("is-sidebar-collapsed", close);
   remember("sidebar", close ? "closed" : "");
 }
 
 /** setNav opens or closes the sidebar drawer on narrow screens. */
 function setNav(open) {
-  els.shell.classList.toggle("nav-open", open);
+  els.shell.classList.toggle("is-nav-open", open);
   if (open) els.search.focus();
 }
 
@@ -456,7 +457,7 @@ function modelMenu(anchor) {
   }
   const items = app.me.models.map((m) => ({
     label: m.name,
-    hint: m.description || (m.router ? "Picks a model for each message" : m.name !== m.alias ? m.alias : ""),
+    hint: m.description || (m.router ? routerHint : m.name !== m.alias ? m.alias : ""),
     icon: m.router ? icons.route : icons.sparkle,
     checked: m.alias === c.model?.alias,
     onClick: () => {
@@ -560,9 +561,18 @@ function convItem(c, current) {
         onClick: (e) => go(e, "/c/" + c.id),
       },
       h("span", { class: "conv-title" }, c.title || "New chat"),
-      streaming ? h("span", { class: "conv-live", title: "A reply is arriving" }) : null,
+      streaming
+        ? h(
+            "span",
+            { class: "conv-live", title: "A reply is arriving" },
+            h("span", { class: "visually-hidden" }, "A reply is arriving"),
+          )
+        : null,
     ),
-    iconButton(icons.more, "More", (e) => convMenu(e.currentTarget, c, item), { class: "conv-more" }),
+    iconButton(icons.more, "More", (e) => convMenu(e.currentTarget, c, item), {
+      class: "conv-more",
+      "aria-haspopup": "menu",
+    }),
   );
   return item;
 }
@@ -620,33 +630,35 @@ function drop(live) {
   live.abort.abort();
 }
 
+const rename = guarded(async (c, title) => {
+  await app.chats.rename(c.id, title);
+  c.title = title;
+  // The open view and a live reply save the whole conversation, so update
+  // their title too.
+  const l = app.live.get(c.id);
+  if (l) l.conv.title = title;
+  if (app.view?.id === c.id) app.view.retitle(title);
+});
+
 function renameInline(c, item) {
-  const field = h("input", { class: "conv-rename", value: c.title, "aria-label": "Chat title" });
   let done = false;
   const finish = async (save) => {
     if (done) return;
     done = true;
     const title = oneLine(field.value, 200);
-    if (save && title && title !== c.title) {
-      try {
-        await app.chats.rename(c.id, title);
-        c.title = title;
-        // The open view and a live reply save the whole conversation, so
-        // update their title too.
-        const l = app.live.get(c.id);
-        if (l) l.conv.title = title;
-        if (app.view?.id === c.id) app.view.retitle(title);
-      } catch (err) {
-        toast(err.message, "bad");
-      }
-    }
+    if (save && title && title !== c.title) await rename(c, title);
     paintList();
   };
-  field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") finish(true);
-    if (e.key === "Escape") finish(false);
+  const field = h("input", {
+    class: "conv-rename",
+    value: c.title,
+    "aria-label": "Chat title",
+    onKeydown: (e) => {
+      if (e.key === "Enter") finish(true);
+      if (e.key === "Escape") finish(false);
+    },
+    onBlur: () => finish(true),
   });
-  field.addEventListener("blur", () => finish(true));
   replace(item, field);
   field.focus();
   field.select();
@@ -704,7 +716,7 @@ function accountMenu(anchor) {
       onClick: () => {
         const next = { system: "light", light: "dark", dark: "system" }[theme()];
         setTheme(next);
-        toast(`Theme: ${themes[next].toLowerCase()}`);
+        toast(next === "system" ? "The theme now follows your system." : `The theme is now ${next}.`);
       },
     },
     {
@@ -731,13 +743,11 @@ function budgetEl(b) {
   const period = { day: "today", week: "this week", month: "this month" }[b.period] || "";
   // Whose budget, so the person knows whom to ask for more.
   const owner = { org: "Organisation", project: "Project", key: "Key" }[b.scope] || "";
-  return h(
-    "a",
+  return externalLink(
+    app.me.gateway_url + "/usage",
     {
       class: "menu-budget",
-      href: app.me.gateway_url + "/usage",
-      target: "_blank",
-      rel: "noopener",
+      role: "menuitem",
       title: "See your usage in Keera Gateway",
       onClick: closeMenu,
     },
@@ -812,7 +822,7 @@ async function instructions() {
       h(
         "p",
         { class: "modal-text" },
-        "What should every reply take into account? This is sent ahead of each conversation. ",
+        "What should every reply take into account? This is sent ahead of each chat. ",
         "Your organisation may add instructions of its own.",
       ),
       field,

@@ -5,7 +5,7 @@
 //
 // It is forgiving, since it renders partial replies while they stream.
 
-import { h, icon, icons, copyText } from "./ui.js";
+import { h, icon, icons, copyText, externalLink } from "./ui.js";
 
 export function render(text) {
   const root = h("div", { class: "md" });
@@ -119,9 +119,8 @@ function parseList(lines, i) {
   const first = lines[i].match(LIST);
   const indent = first[1].length;
   const ordered = /\d/.test(first[2]);
-  const list = h(ordered ? "ol" : "ul", {});
   const start = parseInt(first[2], 10);
-  if (ordered && start !== 1) list.setAttribute("start", start);
+  const list = h(ordered ? "ol" : "ul", { start: ordered && start !== 1 ? start : null });
   let loose = false;
 
   while (i < lines.length) {
@@ -228,7 +227,7 @@ function codeBlock(code, lang) {
       type: "button",
       class: "codeblock-copy",
       onClick: async () => {
-        if (await copyText(code, "Code copied")) {
+        if (await copyText(code, "Code copied.")) {
           copyBtn.replaceChildren(icon(icons.check), "Copied");
           setTimeout(() => copyBtn.replaceChildren(icon(icons.copy), "Copy"), 1600);
         }
@@ -366,5 +365,5 @@ function emphasis(text, i) {
 function link(href, label) {
   const safe = /^(https?:|mailto:)/i.test(href);
   if (!safe) return document.createTextNode(label || href);
-  return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, label === null ? href : inline(label));
+  return externalLink(href, {}, label === null ? href : inline(label));
 }

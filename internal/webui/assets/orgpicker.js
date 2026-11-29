@@ -121,7 +121,6 @@ export async function pickOrg(choices, onPick) {
             class: "org-option",
             id: `${listID}-${i}`,
             role: "option",
-            "aria-selected": String(o.current),
             // A press would move focus out of the search box.
             onMousedown: (e) => e.preventDefault(),
             onClick: () => {
@@ -136,7 +135,8 @@ export async function pickOrg(choices, onPick) {
             },
           },
           h("span", { class: "org-option-name" }, o.name),
-          o.current ? icon(icons.check) : null,
+          // aria-selected follows the keys, so the current one says so in words.
+          o.current ? [icon(icons.check), h("span", { class: "visually-hidden" }, "(current)")] : null,
         ),
       ),
     );
@@ -147,7 +147,8 @@ export async function pickOrg(choices, onPick) {
   // aria-activedescendant while focus stays in the search box.
   function mark({ scroll = true } = {}) {
     list.querySelectorAll(".org-option").forEach((el, i) => {
-      el.classList.toggle("active", i === active);
+      el.classList.toggle("is-active", i === active);
+      el.setAttribute("aria-selected", String(i === active));
       if (i === active) {
         input.setAttribute("aria-activedescendant", el.id);
         if (scroll) el.scrollIntoView({ block: "nearest" });

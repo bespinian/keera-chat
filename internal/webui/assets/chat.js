@@ -16,6 +16,8 @@ import {
   icon,
   icons,
   iconButton,
+  iconControl,
+  externalLink,
   imageButton,
   replace,
   toast,
@@ -39,6 +41,9 @@ const cutOff = "The reply was cut off before it finished. Try again.";
 const followEvery = 1500;
 // The longest wait between reads while they fail.
 const followMax = 60_000;
+
+/** routerHint describes a router that has no description of its own. */
+export const routerHint = "Picks the right model for each message";
 
 /** efforts are the reasoning efforts a model that takes one is offered. The
  *  empty one sends none, so the model decides. */
@@ -79,21 +84,14 @@ export function chatView(app, id, asked = null) {
     "aria-live": "off",
   });
   const scroll = h("div", { class: "chat-scroll" }, thread);
-  const toBottom = h(
-    "button",
-    {
-      class: "to-bottom",
-      type: "button",
-      title: "Scroll to the end",
-      "aria-label": "Scroll to the end",
-      hidden: true,
-      onClick: () => {
-        atEnd = true;
-        scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
-      },
+  const toBottom = iconControl(icons.down, "Scroll to the end", {
+    class: "to-bottom",
+    hidden: true,
+    onClick: () => {
+      atEnd = true;
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
     },
-    icon(icons.down),
-  );
+  });
 
   const input = h("textarea", {
     class: "composer-input",
@@ -104,7 +102,7 @@ export function chatView(app, id, asked = null) {
       autosize(input);
       paintSend();
     },
-    onKeyDown: (e) => {
+    onKeydown: (e) => {
       if (sends(e)) {
         e.preventDefault();
         submit();
@@ -156,28 +154,12 @@ export function chatView(app, id, asked = null) {
         { wide: true },
       ),
   });
-  const sendBtn = h(
-    "button",
-    {
-      class: "composer-send",
-      type: "submit",
-      title: "Send",
-      "aria-label": "Send",
-    },
-    icon(icons.send),
-  );
-  const stopBtn = h(
-    "button",
-    {
-      class: "composer-send composer-stop",
-      type: "button",
-      title: "Stop",
-      "aria-label": "Stop the reply",
-      hidden: true,
-      onClick: () => live()?.abort.abort(),
-    },
-    icon(icons.stop),
-  );
+  const sendBtn = iconControl(icons.send, "Send", { class: "composer-send", type: "submit" });
+  const stopBtn = iconControl(icons.stop, "Stop the reply", {
+    class: "composer-send composer-stop",
+    hidden: true,
+    onClick: () => live()?.abort.abort(),
+  });
   // Context meter. pathLength is 100, so the dash offset is the free share.
   const ring = (cls) =>
     svg("circle", {
@@ -222,14 +204,14 @@ export function chatView(app, id, asked = null) {
       onDragover: (e) => {
         if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === "file")) {
           e.preventDefault();
-          el.classList.add("dropping");
+          el.classList.add("is-dropping");
         }
       },
       onDragleave: (e) => {
-        if (!el.contains(e.relatedTarget)) el.classList.remove("dropping");
+        if (!el.contains(e.relatedTarget)) el.classList.remove("is-dropping");
       },
       onDrop: (e) => {
-        el.classList.remove("dropping");
+        el.classList.remove("is-dropping");
         const files = [...(e.dataTransfer?.files || [])];
         if (files.length) {
           e.preventDefault();
@@ -277,7 +259,7 @@ export function chatView(app, id, asked = null) {
   function render() {
     const empty = !conv || !conv.messages.length;
     el.classList.toggle("is-empty", empty && !!conv);
-    el.classList.toggle("no-access", !app.choice);
+    el.classList.toggle("is-no-access", !app.choice);
     // Without a model to send to, the composer could only refuse. A started
     // chat says why in its place.
     const stuck = !app.choice && !empty;
@@ -399,22 +381,15 @@ export function chatView(app, id, asked = null) {
             title: a.pages ? null : a.name,
           },
           a.pages ? pdfThumb(a.name, a.pages) : a.url ? imageButton(a.url, a.name) : fileChip(a.name),
-          h(
-            "button",
-            {
-              class: "thumb-remove",
-              type: "button",
-              title: "Remove",
-              "aria-label": `Remove ${a.name}`,
-              onClick: () => {
-                attached = attached.filter((x) => x !== a);
-                paintTray();
-                paintSend();
-                input.focus();
-              },
+          iconControl(icons.close, `Remove ${a.name}`, {
+            class: "thumb-remove",
+            onClick: () => {
+              attached = attached.filter((x) => x !== a);
+              paintTray();
+              paintSend();
+              input.focus();
             },
-            icon(icons.close),
-          ),
+          }),
         ),
       ),
     );
@@ -462,12 +437,6 @@ export function chatView(app, id, asked = null) {
 
   /** editEl edits a message. Sending drops every message after it. */
   function editEl(m, i) {
-    const box = h("textarea", {
-      class: "edit-input",
-      "aria-label": "Edit your message",
-    });
-    box.value = draft ?? m.content;
-    draft = null;
     const cancel = () => {
       editing = -1;
       render();
@@ -478,14 +447,20 @@ export function chatView(app, id, asked = null) {
       editing = -1;
       send({ content: text, images: m.images, pdfs: m.pdfs, files: m.files, edit: i });
     };
-    box.addEventListener("keydown", (e) => {
-      if (sends(e)) {
-        e.preventDefault();
-        save();
-      }
-      if (e.key === "Escape") cancel();
+    const box = h("textarea", {
+      class: "edit-input",
+      "aria-label": "Edit your message",
+      onKeydown: (e) => {
+        if (sends(e)) {
+          e.preventDefault();
+          save();
+        }
+        if (e.key === "Escape") cancel();
+      },
+      onInput: () => autosize(box),
     });
-    box.addEventListener("input", () => autosize(box));
+    box.value = draft ?? m.content;
+    draft = null;
     queueMicrotask(() => {
       autosize(box);
       box.focus();
@@ -519,7 +494,14 @@ export function chatView(app, id, asked = null) {
       body.append(h("div", { class: "thinking shimmer" }, "Thinking…"));
     } else if ((m.streaming || waiting(m)) && !m.content) {
       body.append(
-        h("div", { class: "typing", "aria-label": "Waiting for the reply" }, h("span"), h("span"), h("span")),
+        h(
+          "div",
+          { class: "typing" },
+          h("i"),
+          h("i"),
+          h("i"),
+          h("span", { class: "visually-hidden" }, "Waiting for the reply"),
+        ),
       );
     } else if (m.content) {
       const md = markdown(m.content);
@@ -608,11 +590,7 @@ export function chatView(app, id, asked = null) {
 
   /** openIn links a reply to where it is seen in full, in a new tab. */
   function openIn(href, title) {
-    return h(
-      "a",
-      { class: "icon-btn", href, target: "_blank", rel: "noopener", title, "aria-label": title },
-      icon(icons.external),
-    );
+    return iconButton(icons.external, title, undefined, { href });
   }
 
   function actionsEl(last, ...buttons) {
@@ -1251,7 +1229,7 @@ function heroLine(app) {
   const m = app.choice.model;
   const about = a
     ? a.description || "An agent with its own tools and workspace"
-    : m.description || (m.router ? "Picks the right model for each message" : "");
+    : m.description || (m.router ? routerHint : "");
   if (!about) return null;
   return h("p", { class: "hero-sub" }, (a || m).name, ": ", sentence(about));
 }
@@ -1273,7 +1251,7 @@ function agentName(app, id) {
 /** accessNotice explains why no model is available, and who can fix it. */
 function accessNotice(app) {
   const { me } = app;
-  const panel = (path, label) => h("a", { href: me.gateway_url + path, target: "_blank", rel: "noopener" }, label);
+  const panel = (path, label) => externalLink(me.gateway_url + path, {}, label);
   const org = me.user.org_name || "your organisation";
   let title, body;
   if (me.keys.length) {
