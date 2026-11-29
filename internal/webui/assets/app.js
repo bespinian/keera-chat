@@ -456,9 +456,7 @@ function modelMenu(anchor) {
   }
   const items = app.me.models.map((m) => ({
     label: m.name,
-    hint: m.router
-      ? m.description || "Picks a model for each message"
-      : m.description || (m.name !== m.alias ? m.alias : ""),
+    hint: m.description || (m.router ? "Picks a model for each message" : m.name !== m.alias ? m.alias : ""),
     icon: m.router ? icons.route : icons.sparkle,
     checked: m.alias === c.model?.alias,
     onClick: () => {

@@ -6,7 +6,7 @@ import { h, icon, icons, modal, remember, remembered } from "./ui.js";
 /** MENU_MAX is how many organisations the account menu lists in full. With
  *  more, it lists the ones used last and opens a searchable list for the
  *  rest. */
-export const MENU_MAX = 6;
+const MENU_MAX = 6;
 const RECENT_MAX = 3;
 const RECENT_KEY = "recent-orgs";
 
@@ -41,7 +41,7 @@ function fold(s) {
 }
 
 /** matchOrgs is the choices whose name holds q, in their order. */
-export function matchOrgs(choices, q) {
+function matchOrgs(choices, q) {
   const want = fold(q.trim());
   if (!want) return choices;
   return choices.filter((o) => fold(o.name).includes(want));

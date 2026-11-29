@@ -16,13 +16,10 @@ type turn struct {
 	Images  []string `json:"images,omitempty"`
 	// Files are attached text files. A PDF arrives as page images, or as
 	// its text for a model that does not read images.
-	Files []textFile `json:"files,omitempty"`
+	Files []agents.File `json:"files,omitempty"`
 	// Failed marks a reply that did not come. It is not sent again.
 	Failed bool `json:"failed,omitempty"`
 }
-
-// textFile is an attached text file, as a message to an agent carries it too.
-type textFile = agents.File
 
 // Message is a reply, as the page stores it.
 type Message struct {
@@ -107,7 +104,7 @@ func content(m turn) any {
 	return parts
 }
 
-func withFiles(text string, files []textFile) string {
+func withFiles(text string, files []agents.File) string {
 	if len(files) == 0 {
 		return text
 	}

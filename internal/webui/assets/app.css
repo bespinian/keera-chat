@@ -167,7 +167,8 @@ code {
 .model-picker-name,
 .menu-hint,
 .menu-who span,
-.file-chip-name {
+.file-chip-name,
+.org-option-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1226,7 +1227,6 @@ h3.md-h {
 }
 .composer-input {
   min-height: 28px;
-  max-height: 320px;
   padding: 4px 4px 2px 0;
   overflow-y: auto;
 }
@@ -1646,9 +1646,6 @@ h3.md-h {
 .org-option-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .org-option > svg {
   color: var(--accent);

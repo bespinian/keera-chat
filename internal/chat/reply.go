@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bespinian/keera-chat/internal/agents"
 	"github.com/bespinian/keera-chat/internal/gateway"
 )
 
@@ -122,7 +123,7 @@ func check(in replyIn) string {
 
 // checkAttachments says what is wrong with one message's attachments, or ""
 // when nothing is.
-func checkAttachments(images []string, files []textFile) string {
+func checkAttachments(images []string, files []agents.File) string {
 	if len(images) > maxImages {
 		return fmt.Sprintf("attach at most %d images to one message", maxImages)
 	}

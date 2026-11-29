@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bespinian/keera-chat/internal/agents"
 	"github.com/bespinian/keera-chat/internal/gateway"
 	"github.com/bespinian/keera-chat/internal/gatewaytest"
 	"github.com/bespinian/keera-chat/internal/secret"
@@ -415,8 +416,8 @@ func TestRefusedBeforeSending(t *testing.T) {
 			{Role: "user", Content: "hi"},
 		}},
 		"too many images": {"messages": []turn{{Role: "user", Images: slices.Repeat([]string{img}, maxImages+1)}}},
-		"too many files":  {"messages": []turn{{Role: "user", Files: slices.Repeat([]textFile{{Name: "a.txt", Text: "a"}}, maxFiles+1)}}},
-		"file too large":  {"messages": []turn{{Role: "user", Files: []textFile{{Name: "a.txt", Text: strings.Repeat("a", maxFileBytes+1)}}}}},
+		"too many files":  {"messages": []turn{{Role: "user", Files: slices.Repeat([]agents.File{{Name: "a.txt", Text: "a"}}, maxFiles+1)}}},
+		"file too large":  {"messages": []turn{{Role: "user", Files: []agents.File{{Name: "a.txt", Text: strings.Repeat("a", maxFileBytes+1)}}}}},
 		"unknown field":   {"messages": ask("hi"), "temperature": 2},
 	} {
 		if status, _ := h.send(in); status != 400 {
@@ -442,8 +443,8 @@ func TestImages(t *testing.T) {
 func TestFiles(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	notes := textFile{Name: "notes.md", Text: "# Notes\n"}
-	h.send(map[string]any{"messages": []turn{{Role: "user", Content: "Sum it up.", Files: []textFile{notes}}}})
+	notes := agents.File{Name: "notes.md", Text: "# Notes\n"}
+	h.send(map[string]any{"messages": []turn{{Role: "user", Content: "Sum it up.", Files: []agents.File{notes}}}})
 	want := "<file name=\"notes.md\">\n# Notes\n</file>\n\nSum it up."
 	if got := h.gw.LastChat()["messages"].([]any)[0].(map[string]any)["content"]; got != want {
 		t.Errorf("content = %q, want %q", got, want)
@@ -451,7 +452,7 @@ func TestFiles(t *testing.T) {
 
 	// A file alone is a message, sent as text with the images.
 	img := "data:image/png;base64,iVBORw0KGgo="
-	h.send(map[string]any{"messages": []turn{{Role: "user", Images: []string{img}, Files: []textFile{notes}}}})
+	h.send(map[string]any{"messages": []turn{{Role: "user", Images: []string{img}, Files: []agents.File{notes}}}})
 	parts := h.gw.LastChat()["messages"].([]any)[0].(map[string]any)["content"].([]any)
 	if len(parts) != 2 || parts[0].(map[string]any)["text"] != "<file name=\"notes.md\">\n# Notes\n</file>" {
 		t.Fatalf("parts = %v", parts)
