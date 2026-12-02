@@ -513,7 +513,7 @@ const AGENT_ICONS = {
 
 /** agentIcon is the path of an agent's icon. */
 export function agentIcon(name) {
-  return Object.hasOwn(AGENT_ICONS, name || "") ? AGENT_ICONS[name || ""] : AGENT_ICONS[""];
+  return Object.hasOwn(AGENT_ICONS, name) ? AGENT_ICONS[name] : AGENT_ICONS[""];
 }
 
 /** agentMark is an agent's icon in a round mark, as Keera Agents shows it. */

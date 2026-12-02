@@ -45,6 +45,9 @@ const followMax = 60_000;
 /** routerHint describes a router that has no description of its own. */
 export const routerHint = "Picks the right model for each message";
 
+/** agentHint describes an agent that has no description of its own. */
+export const agentHint = "An agent with its own tools and workspace";
+
 /** efforts are the reasoning efforts a model that takes one is offered. The
  *  empty one sends none, so the model decides. */
 export const efforts = [
@@ -1113,7 +1116,7 @@ async function follow(state, paint, name) {
     failures = 0;
     after = t.after;
     if (t.steps.length) {
-      reply.steps = [...(reply.steps || []), ...t.steps];
+      reply.steps.push(...t.steps);
       paint();
     }
     if (t.done) {
@@ -1227,9 +1230,7 @@ function greeting(user) {
 function heroLine(app) {
   const a = app.choice.agent;
   const m = app.choice.model;
-  const about = a
-    ? a.description || "An agent with its own tools and workspace"
-    : m.description || (m.router ? routerHint : "");
+  const about = a ? a.description || agentHint : m.description || (m.router ? routerHint : "");
   if (!about) return null;
   return h("p", { class: "hero-sub" }, (a || m).name, ": ", sentence(about));
 }
@@ -1239,7 +1240,7 @@ function modelName(app, alias) {
   return m?.name || alias || "";
 }
 
-function agentOf(app, id) {
+export function agentOf(app, id) {
   return app.me.agents.find((a) => a.id === id);
 }
 
@@ -1280,32 +1281,29 @@ function accessNotice(app) {
       " for an API key in your name. Once you have one, it works here at once.",
     ];
   }
-  return h("div", { class: "notice" }, h("strong", {}, title), h("p", {}, body));
+  return notice(title, body);
 }
 
 /** stuckNotice explains why a started chat cannot go on. */
 function stuckNotice(app, conv) {
   if (conv.agent) {
-    return h(
-      "div",
-      { class: "notice" },
-      h("strong", {}, "This chat's agent is not available"),
-      h(
-        "p",
-        {},
-        "Keera Agents may be out of reach, or the agent is no longer shared with you. Reload the page to try again.",
-      ),
+    return notice(
+      "This chat's agent is not available",
+      "Keera Agents may be out of reach, or the agent is no longer shared with you. Reload the page to try again.",
     );
   }
   if (app.me.agents.length) {
-    return h(
-      "div",
-      { class: "notice" },
-      h("strong", {}, "No chat model is available"),
-      h("p", {}, "This chat is with a model, and none is open to you now. Start a new chat to work with an agent."),
+    return notice(
+      "No chat model is available",
+      "This chat is with a model, and none is open to you now. Start a new chat to work with an agent.",
     );
   }
   return accessNotice(app);
+}
+
+/** notice is a boxed message: a title, and body below it. */
+function notice(title, body) {
+  return h("div", { class: "notice" }, h("strong", {}, title), h("p", {}, body));
 }
 
 /** splitThink is splitThink in turns.go, for a reply still streaming. */

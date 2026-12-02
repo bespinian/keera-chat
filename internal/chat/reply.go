@@ -2,6 +2,7 @@ package chat
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,9 +65,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 	}
 
 	ctx := r.Context()
-	if in.ModelName == "" {
-		in.ModelName = in.Model
-	}
+	in.ModelName = cmp.Or(in.ModelName, in.Model)
 	reply := replyOut{Role: "assistant", Model: in.Model, CreatedAt: time.Now().UTC()}
 	res, err := s.gw.Chat(ctx, c.token, in.KeyID, body)
 	if gateway.IsUnauthorized(err) {
@@ -110,10 +109,10 @@ func check(in replyIn) string {
 	if last.Role != "user" {
 		return "There is no message to answer."
 	}
-	if strings.TrimSpace(last.Content) == "" && len(last.Images) == 0 && len(last.Files) == 0 {
-		return writeFirst
+	if msg := checkMessage(last.Content, last.Images, last.Files); msg != "" {
+		return msg
 	}
-	for _, m := range in.Messages {
+	for _, m := range in.Messages[:len(in.Messages)-1] {
 		if m.Role != "user" && m.Role != "assistant" {
 			return "The chat could not be read. Reload the page."
 		}
@@ -122,6 +121,15 @@ func check(in replyIn) string {
 		}
 	}
 	return ""
+}
+
+// checkMessage says what is wrong with the message to send, or "" when
+// nothing is.
+func checkMessage(text string, images []string, files []agents.File) string {
+	if strings.TrimSpace(text) == "" && len(images) == 0 && len(files) == 0 {
+		return writeFirst
+	}
+	return checkAttachments(images, files)
 }
 
 // checkAttachments says what is wrong with one message's attachments, or ""
@@ -224,7 +232,7 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 	// A backend that ignored stream:true answers with one JSON completion.
 	if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt == "application/json" {
 		var c chunk
-		if err := json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(&c); err != nil {
+		if err := json.NewDecoder(io.LimitReader(res.Body, gateway.MaxAnswerBytes)).Decode(&c); err != nil {
 			reply.Error = "The reply could not be read. Try again."
 			return
 		}

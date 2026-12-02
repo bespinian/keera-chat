@@ -37,7 +37,6 @@ type Agent struct {
 	Name        string `json:"name"`
 	Icon        string `json:"icon"`
 	Description string `json:"description"`
-	State       string `json:"state"`
 	// Vision says the agent's model reads images, so a PDF goes as its
 	// pages' images, as to a model that does.
 	Vision bool `json:"vision"`

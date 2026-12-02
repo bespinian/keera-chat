@@ -14,9 +14,8 @@ const RECENT_KEY = "recent-orgs";
  *  marked current. It is empty when there is nothing to switch between. The
  *  control plane sorts them by name, and the server leaves invitations out. */
 export function orgChoices(user) {
-  const orgs = user.orgs || [];
-  if (orgs.length < 2) return [];
-  return orgs.map((o) => ({ id: o.id, name: o.name, current: o.id === user.org_id }));
+  if (user.orgs.length < 2) return [];
+  return user.orgs.map((o) => ({ id: o.id, name: o.name, current: o.id === user.org_id }));
 }
 
 /** menuOrgs is what the account menu shows of choices: all of them when

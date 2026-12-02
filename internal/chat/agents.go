@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/bespinian/keera-chat/internal/agents"
 )
@@ -84,11 +83,7 @@ func (s *Server) tellAgent(w http.ResponseWriter, r *http.Request, c *caller, ba
 	if !s.readJSON(w, r, &in) {
 		return
 	}
-	msg := checkAttachments(in.Images, in.Files)
-	if strings.TrimSpace(in.Text) == "" && len(in.Images) == 0 && len(in.Files) == 0 {
-		msg = writeFirst
-	}
-	if msg != "" {
+	if msg := checkMessage(in.Text, in.Images, in.Files); msg != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}

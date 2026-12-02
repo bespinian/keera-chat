@@ -1,7 +1,7 @@
 // The page. / is a new chat, /c/<id> a conversation.
 
 import { api, ApiError, whenSignedOut } from "./api.js";
-import { chatView, efforts, routerHint } from "./chat.js";
+import { agentHint, agentOf, chatView, efforts, routerHint } from "./chat.js";
 import { chats, idPattern } from "./store.js";
 import { orgChoices, menuOrgs, recentOrgs, noteRecent, pickOrg } from "./orgpicker.js";
 import {
@@ -42,13 +42,12 @@ const app = {
   chats: null,
   conversations: [],
   settings: { instructions: "" },
-  // The next message's model and key, { model, key }, or its agent, { agent }.
+  // The next message's model, key and effort, { model, key, effort }, or its
+  // agent, { agent }.
   choice: null,
   view: null,
   // Streaming replies by conversation id. See chat.js.
   live: new Map(),
-  choose,
-  chooseAgent,
   chooseEffort,
   chooseFor,
   chooseNew,
@@ -64,7 +63,6 @@ async function boot() {
   try {
     app.me = await api.me();
     for (const m of app.me.models) m.name ||= m.alias;
-    app.me.agents ||= [];
     app.chats = chats(app.me.user.id + "|" + app.me.user.org_id);
     await loadChats();
   } catch (err) {
@@ -388,7 +386,7 @@ function choose(alias, keyID, effort) {
 /** chooseAgent sends the next message to an agent. One no longer offered
  *  falls back to a model. */
 function chooseAgent(id) {
-  const agent = app.me.agents.find((a) => a.id === id);
+  const agent = agentOf(app, id);
   if (!agent) return choose(null, null);
   app.choice = { agent };
   paintPicker();
@@ -416,7 +414,7 @@ function chooseEffort(effort) {
  *  Keera Agents is out of reach, nothing is chosen and the chat says why. */
 function chooseFor(conv) {
   if (!conv.agent && app.me.models.length) return choose(conv.model, conv.key_id, conv.effort);
-  const agent = conv.agent && app.me.agents.find((a) => a.id === conv.agent);
+  const agent = conv.agent && agentOf(app, conv.agent);
   app.choice = agent ? { agent } : null;
   paintPicker();
 }
@@ -473,7 +471,7 @@ function modelMenu(anchor) {
     for (const a of app.me.agents) {
       items.push({
         label: a.name,
-        hint: a.description || "Works with its own tools and workspace",
+        hint: a.description || agentHint,
         icon: agentIcon(a.icon),
         checked: a.id === c.agent?.id,
         onClick: () => {
