@@ -29,6 +29,7 @@ import {
   svg,
   agentMark,
   menu,
+  touch,
 } from "./ui.js";
 
 // Providers scale larger images down anyway, and each image is resent with
@@ -99,7 +100,6 @@ export function chatView(app, id, asked = null) {
   const input = h("textarea", {
     class: "composer-input",
     rows: "1",
-    placeholder: "How can I help?",
     "aria-label": "Message",
     onInput: () => {
       autosize(input);
@@ -229,6 +229,18 @@ export function chatView(app, id, asked = null) {
   );
   view.el = el;
 
+  // A draft left in this chat, or in a new chat, comes back. It is taken, so
+  // destroy keeps it again under the chat's id, which a new chat gets on send.
+  const kept = app.drafts.get(id || "");
+  app.drafts.delete(id || "");
+  if (kept) {
+    input.value = kept.text;
+    attached = kept.attached;
+    paintTray();
+    // Once on the page, which has the height to measure.
+    queueMicrotask(() => autosize(input));
+  }
+
   /* --------------------------------------------------------- scrolling */
 
   // atEnd means the reader is at the bottom. Someone who scrolled up is not
@@ -271,6 +283,7 @@ export function chatView(app, id, asked = null) {
     note.hidden = !app.choice || !empty;
     stuckNote.hidden = !stuck;
     if (stuck) replace(stuckNote, stuckNotice(app, conv));
+    input.placeholder = empty ? "How can I help?" : "Reply…";
     paintHero();
     paintEffort();
     paintSend();
@@ -1051,7 +1064,9 @@ export function chatView(app, id, asked = null) {
   function destroy() {
     gone = true;
     resized.disconnect();
-    // A live reply keeps streaming.
+    // A live reply keeps streaming, and an unsent message waits.
+    const key = view.id || "";
+    if (input.value.trim() || attached.length) app.drafts.set(key, { text: input.value, attached });
   }
 
   // Before the first paint, which shows the composer only with a model.
@@ -1063,9 +1078,10 @@ export function chatView(app, id, asked = null) {
 
 /* --------------------------------------------------------------- helpers */
 
-/** sends: Enter sends, Shift+Enter adds a line. */
+/** sends: Enter sends, Shift+Enter adds a line. A touch keyboard has no
+ *  Shift, so there Enter adds a line and the button sends. */
 function sends(e) {
-  return e.key === "Enter" && !e.shiftKey && !e.isComposing;
+  return e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch();
 }
 
 function copyButton(m) {

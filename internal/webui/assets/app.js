@@ -29,6 +29,7 @@ import {
   idpMark,
   agentIcon,
   externalLink,
+  touch,
 } from "./ui.js";
 
 setTheme(theme());
@@ -48,6 +49,9 @@ const app = {
   view: null,
   // Streaming replies by conversation id. See chat.js.
   live: new Map(),
+  // Unsent messages, { text, attached }, by conversation id, "" for a new
+  // chat. Only while the page is open: attachments can be large.
+  drafts: new Map(),
   chooseEffort,
   chooseFor,
   chooseNew,
@@ -213,6 +217,7 @@ function shell() {
     onClick: (e) => modelMenu(e.currentTarget),
   });
   els.main = h("div", { class: "main-body" });
+  els.navButton = iconButton(icons.menu, "Open the sidebar", () => setNav(true), { class: "show-narrow" });
 
   const sidebar = h(
     "aside",
@@ -254,7 +259,7 @@ function shell() {
       h(
         "header",
         { class: "topbar" },
-        iconButton(icons.menu, "Open the sidebar", () => setNav(true), { class: "show-narrow" }),
+        els.navButton,
         iconButton(icons.expand, "Open the sidebar", () => toggleSidebar(false), {
           class: "when-collapsed",
         }),
@@ -275,6 +280,18 @@ function shell() {
       e.preventDefault();
       go(null, "/");
     }
+    // Escape closes the drawer, unless it closes something in it first: a
+    // menu, a dialog, a rename or the search.
+    if (
+      e.key === "Escape" &&
+      !e.defaultPrevented &&
+      els.shell.classList.contains("is-nav-open") &&
+      !document.querySelector(".menu, dialog[open]") &&
+      !(e.target === els.search && els.search.value)
+    ) {
+      setNav(false);
+      els.navButton.focus();
+    }
   });
 }
 
@@ -290,7 +307,8 @@ function toggleSidebar(close) {
 /** setNav opens or closes the sidebar drawer on narrow screens. */
 function setNav(open) {
   els.shell.classList.toggle("is-nav-open", open);
-  if (open) els.search.focus();
+  // Not on touch screens, where focus opens the keyboard over the list.
+  if (open && !touch()) els.search.focus();
 }
 
 /* ---------------------------------------------------------------- routing */
@@ -318,8 +336,8 @@ function route() {
   app.view = chatView(app, id, id ? null : takeAsked());
   replace(els.main, app.view.el);
   paintList();
-  // Not on phones, where focus opens the keyboard.
-  if (matchMedia("(min-width: 769px)").matches) app.view.focus();
+  // Not on touch screens, where focus opens the keyboard.
+  if (!touch()) app.view.focus();
 }
 
 // A link such as /?agent=<id>, from an agent's page in Keera Agents, or
@@ -594,6 +612,8 @@ function convMenu(anchor, c, item) {
         app.conversations = app.conversations.filter((x) => x.id !== c.id);
         if (app.view?.id === c.id) go(null, "/");
         else paintList();
+        // After leaving it, which keeps its draft.
+        app.drafts.delete(c.id);
       }),
     },
   ]);
@@ -649,7 +669,11 @@ function renameInline(c, item) {
     "aria-label": "Chat title",
     onKeydown: (e) => {
       if (e.key === "Enter") finish(true);
-      if (e.key === "Escape") finish(false);
+      if (e.key === "Escape") {
+        // Only the rename, not the drawer around it.
+        e.preventDefault();
+        finish(false);
+      }
     },
     onBlur: () => finish(true),
   });
@@ -700,19 +724,9 @@ function accountMenu(anchor) {
 
   items.push(...orgItems());
 
-  const themes = { system: "System", light: "Light", dark: "Dark" };
   items.push(
     { label: "Custom instructions", icon: icons.sliders, onClick: instructions },
-    {
-      label: "Theme",
-      icon: icons.theme,
-      hint: themes[theme()],
-      onClick: () => {
-        const next = { system: "light", light: "dark", dark: "system" }[theme()];
-        setTheme(next);
-        toast(next === "system" ? "The theme now follows your system." : `The theme is now ${next}.`);
-      },
-    },
+    themeRow(),
     {
       label: "Keera Gateway",
       icon: icons.shield,
@@ -728,6 +742,39 @@ function accountMenu(anchor) {
     { label: "Sign out", icon: icons.signout, onClick: signOut },
   );
   menu(anchor, items, { up: true, wide: true });
+}
+
+/** themeRow picks the theme in the account menu. The three choices sit side
+ *  by side, and the menu stays open, so each can be seen before choosing. */
+function themeRow() {
+  const names = { system: "System", light: "Light", dark: "Dark" };
+  const choices = Object.entries(names).map(([value, label]) =>
+    h(
+      "button",
+      {
+        class: "theme-choice",
+        type: "button",
+        role: "menuitemradio",
+        "data-value": value,
+        onClick: () => {
+          setTheme(value);
+          mark();
+        },
+      },
+      label,
+    ),
+  );
+  const mark = () => {
+    for (const c of choices) c.setAttribute("aria-checked", String(c.dataset.value === theme()));
+  };
+  mark();
+  return h(
+    "div",
+    { class: "menu-theme", role: "group", "aria-label": "Theme" },
+    icon(icons.theme),
+    h("span", { class: "menu-theme-label" }, "Theme"),
+    h("div", { class: "theme-choices" }, choices),
+  );
 }
 
 /** budgetEl shows the spend of the tightest budget above the key, so a
@@ -899,6 +946,8 @@ const deleteAll = guarded(async () => {
   await app.chats.removeAll();
   app.conversations = [];
   go(null, "/");
+  // A new chat's draft stays: it is not one of the chats.
+  for (const id of app.drafts.keys()) if (id) app.drafts.delete(id);
 });
 
 // On failure the person is still signed in: only the server clears the cookie.

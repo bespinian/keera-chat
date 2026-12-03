@@ -1523,6 +1523,44 @@ h3.md-h {
 .menu-heading {
   padding: 8px 9px 4px;
 }
+/* The theme: three choices in one row, like a segmented control. */
+.menu-theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 9px;
+  font-size: var(--text-base);
+}
+.menu-theme > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.menu-theme-label {
+  flex: 1;
+}
+.theme-choices {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+}
+.theme-choice {
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.theme-choice:hover {
+  color: var(--text);
+}
+.theme-choice[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
 .menu-who {
   display: grid;
   padding: 7px 9px;
@@ -1894,7 +1932,16 @@ h3.md-h {
   .bubble {
     max-width: 92%;
   }
-  /* No hover on touch screens, so actions stay visible. */
+  .toasts {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+  }
+}
+
+/* No hover on touch screens, also wide ones such as tablets, so actions
+   stay visible. */
+@media (hover: none) {
   .msg-actions {
     opacity: 1;
   }
@@ -1902,11 +1949,6 @@ h3.md-h {
   .conv-more {
     position: static;
     opacity: 1;
-  }
-  .toasts {
-    left: 12px;
-    right: 12px;
-    max-width: none;
   }
 }
 

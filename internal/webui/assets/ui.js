@@ -528,6 +528,13 @@ export function initials(name, email) {
   return (email || "?").slice(0, 2).toUpperCase();
 }
 
+/** touch reports whether the screen is used by touch, with no mouse to
+ *  hover. Focusing a field there opens the keyboard, and Enter is the only
+ *  way to start a new line. */
+export function touch() {
+  return matchMedia("(hover: none) and (pointer: coarse)").matches;
+}
+
 /* ----------------------------------------------------------------- theme */
 
 export function theme() {
