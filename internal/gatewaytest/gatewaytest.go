@@ -6,6 +6,7 @@
 package gatewaytest
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -32,6 +33,10 @@ type Gateway struct {
 	// SignedOut makes a silent sign-in come back with login_required, as for
 	// a browser not signed in to the gateway's panel.
 	SignedOut bool
+	// TokenTTL is how long a sign-in lasts. Zero means 30 days.
+	TokenTTL time.Duration
+	// RoutersStatus, if set, refuses the routers with this status.
+	RoutersStatus int
 
 	mu         sync.Mutex
 	codes      map[string]string // one-time code → PKCE challenge
@@ -137,6 +142,15 @@ func (g *Gateway) Handler() http.Handler {
 		}})
 	}))
 	mux.HandleFunc("GET /control/v1/routers", g.authed(func(w http.ResponseWriter, r *http.Request) {
+		switch g.RoutersStatus {
+		case 0:
+		case http.StatusUnauthorized:
+			writeError(w, g.RoutersStatus, "unauthenticated", "sign in, or send the operator key")
+			return
+		default:
+			writeError(w, g.RoutersStatus, "internal", "the routers could not be read")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"data": []map[string]any{
 			{
 				"alias": "keera-auto", "display_name": "Keera Auto",
@@ -197,7 +211,7 @@ func (g *Gateway) redeem(w http.ResponseWriter, r *http.Request) {
 	}
 	token := "keera_cli_" + rand.Text()
 	g.tokens[token] = true
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires_at": time.Now().Add(30 * 24 * time.Hour)})
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires_at": time.Now().Add(cmp.Or(g.TokenTTL, 30*24*time.Hour))})
 }
 
 func (g *Gateway) authed(next http.HandlerFunc) http.HandlerFunc {
@@ -262,6 +276,10 @@ func (g *Gateway) access(w http.ResponseWriter, r *http.Request) {
 //   - "credentials": a model server 401, in OpenAI's words
 //   - "broken": fails mid-reply
 //   - "slow": streams for a long time, to be stopped
+//   - "drop": the connection drops mid-reply
+//   - "unstreamed": one JSON completion, as from a backend that ignores
+//     stream:true
+//   - "garbled": JSON that cannot be read
 //   - anything else: a formatted reply quoting the message. keera-think
 //     thinks first. Usage comes last when requested.
 func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
@@ -320,6 +338,25 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 		g.mu.Unlock()
 	}()
 
+	if strings.Contains(lower, "unstreamed") {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"choices": []map[string]any{{
+				"index": 0, "finish_reason": "stop",
+				"message": map[string]any{
+					"role": "assistant", "content": "All at once.", "reasoning_content": "No need to stream.",
+				},
+			}},
+			"usage": map[string]int{"prompt_tokens": 42, "completion_tokens": 3},
+		})
+		return
+	}
+	if strings.Contains(lower, "garbled") {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, `{"choices": [`)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	flush := func() { _ = http.NewResponseController(w).Flush() }
@@ -355,6 +392,12 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 				"message": "CUDA error: an illegal memory access was encountered", "code": 500,
 			}})
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+		}
+		return
+	}
+	if strings.Contains(lower, "drop") {
+		if words("content", "Let me think about ") {
+			panic(http.ErrAbortHandler)
 		}
 		return
 	}

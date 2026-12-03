@@ -383,6 +383,8 @@ func TestReply(t *testing.T) {
 		"broken":            {"Is this broken?", "Keera Speed", "Something went wrong", "CUDA error", "Let me think about "},
 		// A model server's 401 does not end the sign-in.
 		"credentials": {"Are your credentials OK?", "Keera Speed", "Keera Speed is not set up correctly", "Incorrect API key", ""},
+		"cut off":     {"Will the line drop?", "Keera Speed", "The reply was cut off", "", "Let me think about "},
+		"unreadable":  {"Is this garbled?", "Keera Speed", "The reply could not be read", "", ""},
 	} {
 		_, evs = h.send(map[string]any{"messages": ask(c.ask), "model_name": c.model})
 		var reply replyOut
@@ -408,6 +410,38 @@ func TestReply(t *testing.T) {
 	}})
 	if got := roles(h.gw.LastChat()); got != "user,assistant,user" {
 		t.Errorf("roles after a refusal = %s", got)
+	}
+}
+
+// TestUnstreamedReply checks a backend that answers stream:true with one
+// JSON completion.
+func TestUnstreamedReply(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	_, evs := h.send(map[string]any{"messages": ask("Answer unstreamed")})
+	var reply replyOut
+	done(t, evs, &reply)
+	if reply.Content != "All at once." || reply.Reasoning != "No need to stream." ||
+		reply.Finish != "stop" || reply.Tokens != 45 || reply.Error != "" {
+		t.Fatalf("reply = %+v", reply)
+	}
+}
+
+// TestRoutersFail checks that the models still show when the routers cannot
+// be read, unless the gateway ended the sign-in.
+func TestRoutersFail(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.gw.RoutersStatus = http.StatusInternalServerError
+	var me struct {
+		Models []struct{ Alias string }
+	}
+	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK || len(me.Models) != 2 {
+		t.Fatalf("GET /api/me without routers = %d %+v, want 200 and the two models", got, me.Models)
+	}
+	h.gw.RoutersStatus = http.StatusUnauthorized
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
+		t.Fatalf("GET /api/me with the routers refused = %d, want 401", got)
 	}
 }
 
@@ -579,6 +613,66 @@ func TestCallbackChecksState(t *testing.T) {
 	h.do(http.MethodGet, "/auth/config", &cfg)
 	if cfg.SignInError != "" {
 		t.Fatalf("sign_in_error = %q the second time, want it shown once", cfg.SignInError)
+	}
+}
+
+// TestCallbackFails checks that a failed sign-in signs no one in, and says
+// why on the sign-in screen.
+func TestCallbackFails(t *testing.T) {
+	get := func(h *harness, path string) {
+		t.Helper()
+		res, err := h.c.Get(h.chat.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.Request.URL.Path != "/" {
+			t.Fatalf("GET %s ended at %s, not the page", path, res.Request.URL)
+		}
+	}
+	// start begins a sign-in without going to the gateway, and returns its state.
+	start := func(h *harness) string {
+		t.Helper()
+		h.c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		defer func() { h.c.CheckRedirect = nil }()
+		res, err := h.c.Get(h.chat.URL + "/auth/login?provider=example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		loc, err := url.Parse(res.Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loc.Query().Get("cli_state")
+	}
+
+	for name, c := range map[string]struct {
+		run  func(h *harness)
+		want string
+	}{
+		"not started here": {func(h *harness) { get(h, "/auth/callback?code=abc&state=abc") }, "took too long"},
+		"no code":          {func(h *harness) { get(h, "/auth/callback?state="+start(h)) }, "without a code"},
+		"code refused": {
+			func(h *harness) { get(h, "/auth/callback?code=forged&state="+start(h)) },
+			"expired or was already completed",
+		},
+		"token expired": {func(h *harness) { h.gw.TokenTTL = -time.Hour; h.signIn() }, "already expired"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			c.run(h)
+			var cfg struct {
+				SignInError string `json:"sign_in_error"`
+			}
+			h.do(http.MethodGet, "/auth/config", &cfg)
+			if !strings.Contains(cfg.SignInError, c.want) {
+				t.Errorf("sign_in_error = %q, want %q", cfg.SignInError, c.want)
+			}
+			if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
+				t.Errorf("GET /api/me = %d, want 401", got)
+			}
+		})
 	}
 }
 
