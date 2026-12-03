@@ -54,7 +54,7 @@ function plain(status) {
   if (status === 413) return "This chat is too large to send. Start a new chat, or attach fewer or smaller files.";
   if (status === 429) return "There are too many messages right now. Wait a moment and try again.";
   if (status >= 500) return "Keera Chat is not working right now. Try again in a little while.";
-  return "Something went wrong. Reload the page and try again.";
+  return "Something went wrong. Try again.";
 }
 
 export const api = {

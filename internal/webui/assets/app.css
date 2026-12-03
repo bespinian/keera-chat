@@ -1817,12 +1817,6 @@ h3.md-h {
   height: 17px;
   color: var(--muted);
 }
-.signin-note {
-  margin: 22px 0 0;
-  font-size: var(--text-md);
-  line-height: 1.55;
-  color: var(--muted);
-}
 
 /* ------------------------------------------------------------ responsive */
 

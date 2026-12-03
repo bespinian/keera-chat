@@ -297,7 +297,7 @@ func (s *Server) upstreamFailed(w http.ResponseWriter, r *http.Request, err erro
 
 func (s *Server) failed(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "path", r.URL.Path, "error", err)
-	writeError(w, http.StatusInternalServerError, "internal", "Something went wrong in Keera Chat. Try again.")
+	writeError(w, http.StatusInternalServerError, "internal", "Something went wrong. Try again.")
 }
 
 // readJSON decodes the body into v. On failure it answers and returns false.

@@ -136,7 +136,7 @@ func checkMessage(text string, images []string, files []agents.File) string {
 // when nothing is.
 func checkAttachments(images []string, files []agents.File) string {
 	if len(images) > maxImages {
-		return fmt.Sprintf("Attach at most %d images to one message.", maxImages)
+		return fmt.Sprintf("A message can carry at most %d images.", maxImages)
 	}
 	for _, img := range images {
 		if !validImage(img) {
@@ -144,7 +144,7 @@ func checkAttachments(images []string, files []agents.File) string {
 		}
 	}
 	if len(files) > maxFiles {
-		return fmt.Sprintf("Attach at most %d files to one message.", maxFiles)
+		return fmt.Sprintf("A message can carry at most %d files.", maxFiles)
 	}
 	for _, f := range files {
 		if len(f.Text) > maxFileBytes {

@@ -181,7 +181,6 @@ async function signIn() {
             "This Keera Gateway has no way to sign in set up yet. Ask its administrator.",
           )
         : h("button", { class: "btn", type: "button", onClick: () => signIn() }, icon(icons.retry), "Try again"),
-    h("p", { class: "signin-note" }, "Your organisation decides which models you can use and what they may cost."),
   );
 }
 
@@ -223,7 +222,7 @@ function shell() {
       { class: "sidebar-head" },
       h("a", { class: "brand", href: "/", onClick: (e) => go(e, "/") }, brandMark(24), "Keera Chat"),
       iconButton(icons.collapse, "Close the sidebar", () => toggleSidebar(true), { class: "hide-narrow" }),
-      iconButton(icons.close, "Close the menu", () => setNav(false), { class: "show-narrow" }),
+      iconButton(icons.close, "Close the sidebar", () => setNav(false), { class: "show-narrow" }),
     ),
     h(
       "a",
@@ -255,7 +254,7 @@ function shell() {
       h(
         "header",
         { class: "topbar" },
-        iconButton(icons.menu, "Open the menu", () => setNav(true), { class: "show-narrow" }),
+        iconButton(icons.menu, "Open the sidebar", () => setNav(true), { class: "show-narrow" }),
         iconButton(icons.expand, "Open the sidebar", () => toggleSidebar(false), {
           class: "when-collapsed",
         }),
@@ -517,10 +516,7 @@ function paintList() {
   const q = els.search.value.trim().toLowerCase();
   const shown = app.conversations.filter((c) => !q || (c.title || "").toLowerCase().includes(q));
   if (!shown.length) {
-    replace(
-      els.list,
-      h("div", { class: "conv-empty" }, q ? "No chat has that in its title." : "Your chats will show here."),
-    );
+    replace(els.list, h("div", { class: "conv-empty" }, q ? "No matching chats." : "Your chats will show here."));
     return;
   }
   // Pinned chats come first.
@@ -589,7 +585,7 @@ function convMenu(anchor, c, item) {
       onClick: guarded(async () => {
         const ok = await confirmDialog(
           "Delete this chat?",
-          `“${c.title}” will be deleted for good. This cannot be undone.`,
+          `“${c.title}” will be deleted. This cannot be undone.`,
           "Delete",
         );
         if (!ok) return;
@@ -704,7 +700,7 @@ function accountMenu(anchor) {
 
   items.push(...orgItems());
 
-  const themes = { system: "Follows your system", light: "Light", dark: "Dark" };
+  const themes = { system: "System", light: "Light", dark: "Dark" };
   items.push(
     { label: "Custom instructions", icon: icons.sliders, onClick: instructions },
     {
@@ -895,7 +891,7 @@ const importFile = guarded(async (f) => {
 const deleteAll = guarded(async () => {
   const ok = await confirmDialog(
     "Delete all chats?",
-    `Every chat you have in ${app.me.user.org_name || "this organisation"} in this browser will be deleted for good. This cannot be undone.`,
+    `Every chat you have in ${app.me.user.org_name || "this organisation"} in this browser will be deleted. This cannot be undone.`,
     "Delete all",
   );
   if (!ok) return;

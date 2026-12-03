@@ -537,7 +537,7 @@ export function chatView(app, id, asked = null) {
         m.request && m.error
           ? openIn(
               `${app.me.gateway_url}/requests?request_id=${encodeURIComponent(m.request)}`,
-              "Open request in Keera Gateway",
+              "Open in Keera Gateway",
             )
           : null,
         newSpeaker(i, "model") ? h("span", { class: "msg-model" }, modelName(app, m.model)) : null,
