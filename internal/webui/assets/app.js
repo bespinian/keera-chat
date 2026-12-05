@@ -30,6 +30,7 @@ import {
   agentIcon,
   externalLink,
   touch,
+  retryButton,
 } from "./ui.js";
 
 setTheme(theme());
@@ -109,7 +110,7 @@ function fitScreen() {
 function fatal(err) {
   card(
     h("div", { class: "banner banner-bad", role: "alert" }, err.message || String(err)),
-    h("button", { class: "btn", type: "button", onClick: () => location.reload() }, icon(icons.retry), "Try again"),
+    retryButton(() => location.reload()),
   );
 }
 
@@ -150,27 +151,12 @@ async function signIn() {
     return;
   }
 
-  const ways = [];
-  for (const p of cfg?.providers || []) {
-    ways.push(
-      h(
-        "a",
-        { class: "btn btn-signin", href: "/auth/login?provider=" + encodeURIComponent(p.name) },
-        idpMark(p.name) || icon(icons.signout),
-        `Continue with ${p.label || p.name}`,
-      ),
-    );
-  }
-  if (cfg?.passkeys) {
-    ways.push(
-      h(
-        "a",
-        { class: "btn btn-signin", href: "/auth/login?provider=passkey" },
-        icon(icons.passkey),
-        "Continue with a passkey",
-      ),
-    );
-  }
+  const way = (provider, mark, label) =>
+    h("a", { class: "btn btn-signin", href: "/auth/login?provider=" + encodeURIComponent(provider) }, mark, label);
+  const ways = (cfg?.providers || []).map((p) =>
+    way(p.name, idpMark(p.name) || icon(icons.signout), `Continue with ${p.label || p.name}`),
+  );
+  if (cfg?.passkeys) ways.push(way("passkey", icon(icons.passkey), "Continue with a passkey"));
 
   card(
     h("h1", { class: "signin-title" }, "Welcome"),
@@ -184,7 +170,7 @@ async function signIn() {
             { class: "banner banner-warn" },
             "This Keera Gateway has no way to sign in set up yet. Ask its administrator.",
           )
-        : h("button", { class: "btn", type: "button", onClick: () => signIn() }, icon(icons.retry), "Try again"),
+        : retryButton(() => signIn()),
   );
 }
 
@@ -664,7 +650,7 @@ function renameInline(c, item) {
     paintList();
   };
   const field = h("input", {
-    class: "conv-rename",
+    class: "input conv-rename",
     value: c.title,
     "aria-label": "Chat title",
     onKeydown: (e) => {

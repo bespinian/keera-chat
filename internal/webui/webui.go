@@ -74,10 +74,8 @@ func newFile(p string, body []byte) file {
 
 func squeeze(body []byte) []byte {
 	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		return nil
-	}
+	// Cannot fail with a valid level.
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	if _, err := zw.Write(body); err != nil || zw.Close() != nil {
 		return nil
 	}

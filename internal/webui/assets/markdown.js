@@ -8,15 +8,15 @@
 import { h, icon, icons, copyText, externalLink } from "./ui.js";
 
 export function render(text) {
-  const root = h("div", { class: "md" });
-  root.append(
-    ...blocks(
+  return h(
+    "div",
+    { class: "md" },
+    blocks(
       String(text || "")
         .replace(/\r\n?/g, "\n")
         .split("\n"),
     ),
   );
-  return root;
 }
 
 /* ---------------------------------------------------------------- blocks */

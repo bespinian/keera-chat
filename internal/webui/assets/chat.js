@@ -30,6 +30,7 @@ import {
   agentMark,
   menu,
   touch,
+  retryButton,
 } from "./ui.js";
 
 // Providers scale larger images down anyway, and each image is resent with
@@ -233,13 +234,7 @@ export function chatView(app, id, asked = null) {
   // destroy keeps it again under the chat's id, which a new chat gets on send.
   const kept = app.drafts.get(id || "");
   app.drafts.delete(id || "");
-  if (kept) {
-    input.value = kept.text;
-    attached = kept.attached;
-    paintTray();
-    // Once on the page, which has the height to measure.
-    queueMicrotask(() => autosize(input));
-  }
+  if (kept) restore(kept.text, kept.attached);
 
   /* --------------------------------------------------------- scrolling */
 
@@ -383,6 +378,15 @@ export function chatView(app, id, asked = null) {
     meter.setAttribute("aria-label", label);
     meter.classList.toggle("is-high", share >= 0.8);
     meterFill.setAttribute("stroke-dashoffset", String(100 - share * 100));
+  }
+
+  /** restore puts a draft back in the composer. */
+  function restore(text, files) {
+    input.value = text;
+    attached = files;
+    paintTray();
+    // Once on the page, which has the height to measure.
+    queueMicrotask(() => autosize(input));
   }
 
   function paintTray() {
@@ -646,18 +650,7 @@ export function chatView(app, id, asked = null) {
           ? h("details", { class: "error-detail" }, h("summary", {}, "Details"), h("div", {}, m.error_detail))
           : null,
       ),
-      canRetry
-        ? h(
-            "button",
-            {
-              class: "btn btn-sm",
-              type: "button",
-              onClick: () => send({ regenerate: true }),
-            },
-            icon(icons.retry),
-            "Try again",
-          )
-        : null,
+      canRetry ? retryButton(() => send({ regenerate: true }), "btn-sm") : null,
     );
   }
 
@@ -885,12 +878,7 @@ export function chatView(app, id, asked = null) {
           editing = edit;
           draft = content;
         }
-        if (ask && edit === null && app.view === view && !input.value) {
-          input.value = content;
-          attached = sent;
-          paintTray();
-          queueMicrotask(() => autosize(input));
-        }
+        if (ask && edit === null && app.view === view && !input.value) restore(content, sent);
         if (err instanceof ApiError && err.code !== "signed_out") toast(err.message, "bad");
       } else {
         reply.error = err?.message || "The reply ended unexpectedly.";

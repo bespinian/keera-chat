@@ -158,6 +158,11 @@ export function iconControl(path, label, { href, ...props } = {}) {
   return href ? externalLink(href, attrs, icon(path)) : h("button", { type: "button", ...attrs }, icon(path));
 }
 
+/** retryButton is a "Try again" button. */
+export function retryButton(onClick, cls = "") {
+  return h("button", { class: ("btn " + cls).trim(), type: "button", onClick }, icon(icons.retry), "Try again");
+}
+
 /** externalLink opens href in a new tab, which gets no hold on this page. */
 export function externalLink(href, props, ...children) {
   return h("a", { ...props, href, target: "_blank", rel: "noopener noreferrer" }, ...children);
