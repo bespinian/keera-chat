@@ -187,6 +187,7 @@ code {
 
 /* Cut with an ellipsis rather than wrapped. */
 .conv-title,
+.conv-snippet,
 .account-name,
 .account-org,
 .model-picker-name,
@@ -330,10 +331,12 @@ code {
   white-space: nowrap;
   transition: background 0.12s;
 }
-.new-chat kbd {
-  margin-left: auto;
+.sidebar kbd {
   font: 11px var(--sans);
   color: var(--faint);
+}
+.new-chat kbd {
+  margin-left: auto;
 }
 
 .search {
@@ -361,6 +364,18 @@ code {
 }
 .search-input:focus {
   background: var(--surface);
+}
+.search kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+/* Out of the way of the text and the clear button. */
+.search-input:focus ~ kbd,
+.search-input:not(:placeholder-shown) ~ kbd {
+  display: none;
 }
 
 .conv-list {
@@ -416,6 +431,24 @@ code {
 }
 .conv-link:hover {
   color: var(--text);
+}
+/* A search hit: the title with the matching text below it. */
+.conv-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.conv-snippet {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--faint);
+}
+.conv-snippet mark {
+  background: none;
+  color: var(--text);
+  font-weight: 600;
 }
 .conv-item.is-current .conv-link {
   color: var(--accent);

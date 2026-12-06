@@ -187,7 +187,11 @@ function shell() {
     type: "search",
     placeholder: "Search chats",
     "aria-label": "Search chats",
-    onInput: paintList,
+    onInput: () => {
+      // Search reads every chat's text, so wait for a pause in typing.
+      clearTimeout(els.searchTimer);
+      els.searchTimer = setTimeout(paintList, 150);
+    },
   });
   els.list = h("nav", { class: "conv-list", "aria-label": "Chats" });
   els.account = h("button", {
@@ -220,9 +224,15 @@ function shell() {
       { class: "new-chat", href: "/", onClick: (e) => go(e, "/") },
       icon(icons.newChat),
       "New chat",
-      h("kbd", { class: "hide-narrow" }, shortcutLabel()),
+      h("kbd", { class: "hide-narrow" }, shortcutLabel("O", true)),
     ),
-    h("div", { class: "search" }, icon(icons.search), els.search),
+    h(
+      "div",
+      { class: "search" },
+      icon(icons.search),
+      els.search,
+      h("kbd", { class: "hide-narrow" }, shortcutLabel("K")),
+    ),
     els.list,
     h(
       "p",
@@ -266,6 +276,17 @@ function shell() {
       e.preventDefault();
       go(null, "/");
     }
+    // Ctrl/Cmd+K searches the chats, as in ChatGPT and Claude.
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      !e.shiftKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "k" &&
+      !document.querySelector("dialog[open]")
+    ) {
+      e.preventDefault();
+      focusSearch();
+    }
     // Escape closes the drawer, unless it closes something in it first: a
     // menu, a dialog, a rename or the search.
     if (
@@ -281,8 +302,24 @@ function shell() {
   });
 }
 
-function shortcutLabel() {
-  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⇧⌘O" : "Ctrl+Shift+O";
+/** shortcutLabel spells out Ctrl/Cmd and a key the way the system does. */
+function shortcutLabel(key, shift = false) {
+  return /Mac|iPhone|iPad/.test(navigator.userAgent)
+    ? (shift ? "⇧" : "") + "⌘" + key
+    : "Ctrl+" + (shift ? "Shift+" : "") + key;
+}
+
+/** focusSearch shows the sidebar if it is hidden and focuses its search. */
+function focusSearch() {
+  // The menu button shows on narrow screens, where the sidebar is a drawer.
+  if (els.navButton.checkVisibility()) {
+    setNav(true);
+  } else {
+    toggleSidebar(false);
+  }
+  els.search.focus();
+  // So typing replaces the last search.
+  els.search.select();
 }
 
 function toggleSidebar(close) {
@@ -516,9 +553,24 @@ function saw(summary) {
   paintList();
 }
 
-function paintList() {
+// Counts paints, so a slow search does not paint over a newer one.
+let paints = 0;
+
+async function paintList() {
+  const n = ++paints;
   const q = els.search.value.trim().toLowerCase();
-  const shown = app.conversations.filter((c) => !q || (c.title || "").toLowerCase().includes(q));
+  // By id, a snippet of each chat whose messages match.
+  let hits = new Map();
+  if (q) {
+    try {
+      hits = await app.chats.search(q);
+    } catch (err) {
+      toast(err.message, "bad");
+    }
+    if (n !== paints) return;
+  }
+  const inTitle = (c) => (c.title || "").toLowerCase().includes(q);
+  const shown = app.conversations.filter((c) => !q || inTitle(c) || hits.has(c.id));
   if (!shown.length) {
     replace(els.list, h("div", { class: "conv-empty" }, q ? "No matching chats." : "Your chats will show here."));
     return;
@@ -538,14 +590,16 @@ function paintList() {
         "div",
         { class: "conv-group" },
         h("div", { class: "conv-group-label" }, label),
-        convs.map((c) => convItem(c, c.id === current)),
+        convs.map((c) => convItem(c, c.id === current, inTitle(c) ? null : hits.get(c.id))),
       ),
     ),
   );
 }
 
-function convItem(c, current) {
+/** convItem is a chat in the list. A snippet shows why it matched a search. */
+function convItem(c, current, snippet) {
   const streaming = app.live.has(c.id);
+  const title = h("span", { class: "conv-title" }, c.title || "New chat");
   const item = h(
     "div",
     { class: "conv-item" + (current ? " is-current" : "") },
@@ -558,7 +612,14 @@ function convItem(c, current) {
         title: c.title,
         onClick: (e) => go(e, "/c/" + c.id),
       },
-      h("span", { class: "conv-title" }, c.title || "New chat"),
+      snippet
+        ? h(
+            "span",
+            { class: "conv-text" },
+            title,
+            h("span", { class: "conv-snippet" }, snippet.before, h("mark", null, snippet.match), snippet.after),
+          )
+        : title,
       streaming
         ? h(
             "span",

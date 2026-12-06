@@ -1,7 +1,8 @@
 // Conversations, kept in this browser's IndexedDB. The server keeps none.
 //
 // A browser may be shared, so everything belongs to an owner: one person in
-// one organisation. Small summaries let the sidebar skip loading images.
+// one organisation. Small summaries let the sidebar skip loading images, and
+// the text of each chat lets search skip them too.
 
 const name = "keera-chat";
 
@@ -9,12 +10,26 @@ let opening = null;
 
 function database() {
   opening ||= new Promise((resolve, reject) => {
-    const req = indexedDB.open(name, 1);
-    req.onupgradeneeded = () => {
+    const req = indexedDB.open(name, 2);
+    req.onupgradeneeded = (e) => {
       const db = req.result;
-      db.createObjectStore("conversations", { keyPath: "id" });
-      db.createObjectStore("summaries", { keyPath: "id" }).createIndex("owner", "owner");
-      db.createObjectStore("settings", { keyPath: "owner" });
+      if (e.oldVersion < 1) {
+        db.createObjectStore("conversations", { keyPath: "id" });
+        db.createObjectStore("summaries", { keyPath: "id" }).createIndex("owner", "owner");
+        db.createObjectStore("settings", { keyPath: "owner" });
+      }
+      if (e.oldVersion < 2) {
+        const texts = db.createObjectStore("texts", { keyPath: "id" });
+        texts.createIndex("owner", "owner");
+        // Fill it from the chats kept so far, one at a time, as images make
+        // them large.
+        req.transaction.objectStore("conversations").openCursor().onsuccess = (ev) => {
+          const cur = ev.target.result;
+          if (!cur) return;
+          texts.put(textOf(cur.value));
+          cur.continue();
+        };
+      }
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -49,16 +64,43 @@ function reason(err) {
   return "The browser said: " + (err?.message || "no reason given") + ".";
 }
 
-/** keep writes a conversation and its summary together, so they match. */
+// The stores that keep and forget write. A transaction that calls them
+// needs all of them.
+const chatStores = ["conversations", "summaries", "texts"];
+
+/** keep writes a conversation with its summary and text, so they match. */
 function keep(t, c) {
   if (!c.pinned) delete c.pinned;
   t.objectStore("conversations").put(c);
   t.objectStore("summaries").put({ ...summary(c), pinned: !!c.pinned, owner: c.owner });
+  t.objectStore("texts").put(textOf(c));
 }
 
 function forget(t, id) {
   t.objectStore("conversations").delete(id);
   t.objectStore("summaries").delete(id);
+  t.objectStore("texts").delete(id);
+}
+
+/** textOf is what search looks through: the messages and the names of their
+ *  files, but not the files themselves. */
+function textOf(c) {
+  const parts = [];
+  for (const m of c.messages || []) {
+    parts.push(m.content, ...(m.files || []).map((f) => f.name), ...(m.pdfs || []).map((p) => p.name));
+  }
+  return { id: c.id, owner: c.owner, text: parts.filter(Boolean).join("\n") };
+}
+
+/** snippet is the text around a match at [at, at+n), on one line. */
+function snippet(text, at, n) {
+  const line = (s) => s.replace(/\s+/g, " ");
+  const start = Math.max(0, at - 30);
+  return {
+    before: (start ? "…" : "") + line(text.slice(start, at)).trimStart(),
+    match: text.slice(at, at + n),
+    after: line(text.slice(at + n, at + n + 120)),
+  };
 }
 
 const newestFirst = (a, b) => (a.updated_at < b.updated_at ? 1 : -1);
@@ -67,7 +109,7 @@ const newestFirst = (a, b) => (a.updated_at < b.updated_at ? 1 : -1);
 export function chats(owner) {
   /** change applies fn to one of this owner's conversations and keeps it. */
   const change = (id, fn) =>
-    run(["conversations", "summaries"], "readwrite", (t) => {
+    run(chatStores, "readwrite", (t) => {
       const req = t.objectStore("conversations").get(id);
       req.onsuccess = () => {
         const c = req.result;
@@ -82,6 +124,19 @@ export function chats(owner) {
     async list() {
       const all = await run(["summaries"], "readonly", (t) => t.objectStore("summaries").index("owner").getAll(owner));
       return all.sort(newestFirst);
+    },
+
+    /** search returns, by id, a snippet of each chat whose text contains q,
+     *  ignoring case. */
+    async search(q) {
+      const all = await run(["texts"], "readonly", (t) => t.objectStore("texts").index("owner").getAll(owner));
+      const needle = q.toLowerCase();
+      const hits = new Map();
+      for (const { id, text } of all) {
+        const at = text.toLowerCase().indexOf(needle);
+        if (at >= 0) hits.set(id, snippet(text, at, needle.length));
+      }
+      return hits;
     },
 
     /** find returns a conversation, or null if this owner has none. */
@@ -105,7 +160,7 @@ export function chats(owner) {
         messages: conv.messages.map(({ streaming, showReasoning, showSteps, ...m }) => m),
       };
       // The sidebar pins a chat, not the open view, so keep the stored pin.
-      await run(["conversations", "summaries"], "readwrite", (t) => {
+      await run(chatStores, "readwrite", (t) => {
         const req = t.objectStore("conversations").get(kept.id);
         req.onsuccess = () => {
           const here = req.result;
@@ -126,12 +181,12 @@ export function chats(owner) {
     },
 
     remove(id) {
-      return run(["conversations", "summaries"], "readwrite", (t) => forget(t, id));
+      return run(chatStores, "readwrite", (t) => forget(t, id));
     },
 
     /** removeAll deletes all of the owner's chats but keeps settings. */
     removeAll() {
-      return run(["conversations", "summaries"], "readwrite", (t) => {
+      return run(chatStores, "readwrite", (t) => {
         const req = t.objectStore("summaries").index("owner").getAllKeys(owner);
         req.onsuccess = () => {
           for (const id of req.result) forget(t, id);
@@ -171,7 +226,7 @@ export function chats(owner) {
     async importAll(text, skip = new Set()) {
       const { conversations, instructions } = parseExport(text);
       const result = { added: 0, updated: [], ids: [] };
-      await run(["conversations", "summaries", "settings"], "readwrite", (t) => {
+      await run([...chatStores, "settings"], "readwrite", (t) => {
         for (const c of conversations) {
           if (skip.has(c.id)) continue;
           const req = t.objectStore("conversations").get(c.id);
