@@ -204,7 +204,6 @@ func tightest(scopes []gateway.Scope) *budget {
 	return best
 }
 
-// switchOrg moves the sign-in to another organisation.
 func (s *Server) switchOrg(w http.ResponseWriter, r *http.Request, c *caller) {
 	var in struct {
 		OrgID string `json:"org_id"`

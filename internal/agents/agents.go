@@ -42,9 +42,8 @@ type Agent struct {
 	Vision bool `json:"vision"`
 }
 
-// Message is what the person wrote to an agent and attached: images as data
-// URLs, and other files, or a PDF for an agent that reads no images, as
-// text.
+// Message is what the person wrote to an agent, with attachments: images as
+// data URLs, other files as text.
 type Message struct {
 	// Conversation is chat's id for it; Keera Agents keeps one history per
 	// person and id.

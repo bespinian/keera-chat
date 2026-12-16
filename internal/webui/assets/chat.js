@@ -66,7 +66,6 @@ export function chatView(app, id, asked = null) {
     paint,
     retitle,
     focus: () => input.focus(),
-    // started is true once the chat has messages.
     started: () => !!conv?.messages.length,
     destroy,
   };
@@ -345,7 +344,7 @@ export function chatView(app, id, asked = null) {
     const busy = !!live();
     sendBtn.hidden = busy;
     stopBtn.hidden = !busy;
-    // Without a choice the composer is hidden.
+    // No app.choice check: without one, the composer is hidden.
     sendBtn.disabled = !input.value.trim() && !attached.length;
   }
 
@@ -377,7 +376,6 @@ export function chatView(app, id, asked = null) {
     meterFill.setAttribute("stroke-dashoffset", String(100 - share * 100));
   }
 
-  /** restore puts a draft back in the composer. */
   function restore(text, files) {
     input.value = text;
     attached = files;
@@ -988,8 +986,7 @@ function copyButton(m) {
   return m.content ? iconButton(icons.copy, "Copy", () => copyText(m.content)) : null;
 }
 
-/** waiting reports whether an agent's reply is still being worked on: it
- *  has a task but no outcome yet. */
+/** waiting reports whether an agent's reply is still being worked on. */
 function waiting(m) {
   return !!m.task && !m.content && !m.error && !m.stopped;
 }

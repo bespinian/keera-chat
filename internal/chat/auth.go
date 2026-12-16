@@ -26,10 +26,8 @@ const (
 	signInCookie  = "keera_chat_login"
 	// errorCookie holds why a sign-in failed, until the screen shows it.
 	errorCookie = "keera_chat_error"
-	// askedCookie says the gateway was already asked this browser session
-	// whether the browser is signed in there, or that the person signed out
-	// here. Without it, the sign-in screen asks first, and is skipped for a
-	// browser signed in to the gateway's panel.
+	// askedCookie stops the sign-in screen from asking the gateway silently:
+	// it already did this browser session, or the person signed out here.
 	askedCookie = "keera_chat_asked"
 
 	// signInTTL matches the gateway's. People leave consent screens open.
@@ -80,7 +78,6 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// signIn sends the browser to the gateway to sign in.
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	p := signInState{
 		State: randomVerifier(), Verifier: randomVerifier(),

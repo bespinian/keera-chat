@@ -15,7 +15,7 @@ type Box struct {
 }
 
 func New(key string) (*Box, error) {
-	// config.Load checks this too. This guards other callers.
+	// Also checked in config.Load, for other callers.
 	if len(key) < 16 {
 		return nil, errors.New("the secret key must be at least 16 characters; " +
 			"generate one with: openssl rand -hex 32")

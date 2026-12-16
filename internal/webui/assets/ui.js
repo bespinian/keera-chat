@@ -144,8 +144,7 @@ export const icons = {
   thought: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z",
 };
 
-/** iconButton is an icon-only button in the common look. An href makes it a
- *  link that opens in a new tab. Other props go to the element. */
+/** iconButton is iconControl in the common look. */
 export function iconButton(path, label, onClick, { class: cls = "", ...props } = {}) {
   return iconControl(path, label, { class: "icon-btn " + cls, onClick, ...props });
 }
@@ -452,7 +451,6 @@ export function count(n, noun) {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** setTitle names the tab after the page. */
 export function setTitle(title) {
   document.title = title ? `${title} · Keera Chat` : "Keera Chat";
 }
@@ -516,7 +514,6 @@ const AGENT_ICONS = {
   star: "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z",
 };
 
-/** agentIcon is the path of an agent's icon. */
 export function agentIcon(name) {
   return Object.hasOwn(AGENT_ICONS, name) ? AGENT_ICONS[name] : AGENT_ICONS[""];
 }

@@ -199,8 +199,7 @@ export function chats(owner) {
       });
     },
 
-    /** exportAll returns the owner's chats and instructions as a file. The
-     *  owner is left out, so another organisation can import it. */
+    /** exportAll returns the owner's chats and instructions as a file. */
     async exportAll() {
       const all = [];
       // Use the owner index so other people's chats are never read.

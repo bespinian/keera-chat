@@ -158,8 +158,7 @@ async function readPDF(file, room) {
       const viewport = page.getViewport({ scale: maxImageSide / Math.max(size.width, size.height) });
       const canvas = h("canvas", { width: Math.floor(viewport.width), height: Math.floor(viewport.height) });
       await page.render({ canvas, viewport }).promise;
-      // JPEG, since PNG is several times larger and each image is resent with
-      // every later message.
+      // JPEG, since PNG is several times larger.
       pages.push(canvas.toDataURL("image/jpeg", 0.85));
       page.cleanup();
     }

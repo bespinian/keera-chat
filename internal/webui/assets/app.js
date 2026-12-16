@@ -475,9 +475,8 @@ function paintPicker() {
   );
 }
 
-/** modelMenu offers the models, and in a new chat the agents too. An agent
- *  keeps a chat's history itself, so a chat stays with the agent it began
- *  with, and a chat with a model stays with models. */
+/** modelMenu offers the models, and in a new chat the agents too. See
+ *  chooseFor. */
 function modelMenu(anchor) {
   const c = app.choice;
   if (!c) return;
@@ -860,8 +859,7 @@ function budgetEl(b) {
   );
 }
 
-/** orgItems is the account menu's organisation section. It is empty when
- *  there is no other organisation to switch to. */
+/** orgItems is the account menu's organisation section. */
 function orgItems() {
   const choices = orgChoices(app.me.user);
   if (!choices.length) return [];

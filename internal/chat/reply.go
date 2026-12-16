@@ -123,8 +123,7 @@ func check(in replyIn) string {
 	return ""
 }
 
-// checkMessage says what is wrong with the message to send, or "" when
-// nothing is.
+// checkMessage says what is wrong with the message to send, or "".
 func checkMessage(text string, images []string, files []agents.File) string {
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(files) == 0 {
 		return writeFirst
@@ -156,8 +155,7 @@ func validImage(url string) bool {
 	return false
 }
 
-// checkAttachments says what is wrong with one message's attachments, or ""
-// when nothing is.
+// checkAttachments says what is wrong with one message's attachments, or "".
 func checkAttachments(images []string, files []agents.File) string {
 	if len(images) > maxImages {
 		return fmt.Sprintf("A message can carry at most %d images.", maxImages)
