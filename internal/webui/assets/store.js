@@ -391,7 +391,9 @@ function message(m) {
   }
   if (Array.isArray(m.steps)) kept.steps = m.steps.filter((s) => typeof s === "string");
   if (m.stopped === true) kept.stopped = true;
-  if (Number.isSafeInteger(m.tokens) && m.tokens > 0) kept.tokens = m.tokens;
+  for (const k of ["tokens", "input_tokens", "output_tokens", "first_token_ms", "duration_ms"]) {
+    if (Number.isSafeInteger(m[k]) && m[k] > 0) kept[k] = m[k];
+  }
   if (time(m.created_at)) kept.created_at = time(m.created_at);
   return kept;
 }

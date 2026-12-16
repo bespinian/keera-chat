@@ -170,10 +170,13 @@ export function chatView(app, id, asked = null) {
       pathLength: "100",
     });
   const meterFill = ring("composer-meter-fill");
+  // Shown on hover and focus. The ring's label reads it out too.
+  const meterPop = h("div", { class: "meter-pop", id: "meter-pop", role: "tooltip" });
   const meter = h(
     "span",
-    { class: "composer-meter", role: "img", hidden: true },
+    { class: "composer-meter", role: "img", tabindex: "0", hidden: true, "aria-describedby": "meter-pop" },
     svg("svg", { viewBox: "0 0 20 20", "aria-hidden": "true" }, ring("composer-meter-track"), meterFill),
+    meterPop,
   );
   const composer = h(
     "form",
@@ -361,19 +364,15 @@ export function chatView(app, id, asked = null) {
     const used = counted.tokens;
     const share = Math.min(used / max, 1);
     const name = model.name;
-    let label;
-    if (share >= 0.95) {
-      label = `${name}'s context is full. Start a new chat, or choose a model that can read more.`;
-    } else {
-      const pct = Math.round(share * 100);
-      label =
-        `${pct < 1 ? "Less than 1%" : `About ${pct}%`} of ${name}'s context used ` +
-        `(${used.toLocaleString()} of ${max.toLocaleString()} tokens).`;
-    }
-    meter.title = label;
+    const pct = Math.round(share * 100);
+    const label =
+      share >= 0.95
+        ? `${name}'s context is full.`
+        : `${pct < 1 ? "Less than 1%" : `About ${pct}%`} of ${name}'s context used.`;
     meter.setAttribute("aria-label", label);
     meter.classList.toggle("is-high", share >= 0.8);
     meterFill.setAttribute("stroke-dashoffset", String(100 - share * 100));
+    replace(meterPop, meterStats(counted, used, max, share, name));
   }
 
   function restore(text, files) {
@@ -755,6 +754,7 @@ export function chatView(app, id, asked = null) {
           // The agent keeps the history, so it gets only the new message, the
           // last turn, in a chat whose id it knows before the chat is saved.
           let stream;
+          const sentAt = performance.now();
           if (choice.agent) {
             reply.task = (await api.tellAgent(choice.agent.id, target.id, turns.at(-1))).id;
           } else {
@@ -772,7 +772,9 @@ export function chatView(app, id, asked = null) {
           }
           started = true;
           await begin(target, state, { fresh, content, images, about, choice });
-          await (choice.agent ? follow(state, paintOwner, choice.agent.name) : readReply(stream, reply, paintOwner));
+          await (choice.agent
+            ? follow(state, paintOwner, choice.agent.name)
+            : readReply(stream, reply, paintOwner, sentAt));
         },
         () => {
           throw new ApiError(409, "busy", "A reply is still being written in this chat, perhaps in another tab.");
@@ -1069,13 +1071,50 @@ async function follow(state, paint, name) {
   }
 }
 
-/** readReply fills in a model's reply as it streams. */
-async function readReply(stream, reply, paint) {
+/** meterStats is the context meter's popover: how full the context is,
+ *  then what the reply m read, wrote and took, as far as it is known. */
+function meterStats(m, used, max, share, name) {
+  const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+  const row = (term, value) =>
+    value ? h("div", { class: "meter-pop-row" }, h("dt", {}, term), h("dd", {}, value)) : null;
+  const tokens = (n) => (n ? `${n.toLocaleString()} ${n === 1 ? "token" : "tokens"}` : "");
+  const secs = (ms) => (!ms ? "" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  // Writing starts with the first token, so the wait before it is left out.
+  const writing = m.duration_ms - m.first_token_ms;
+  const speed = m.output_tokens && writing > 0 ? `${Math.round(m.output_tokens / (writing / 1000))} tokens/s` : "";
+  const stats = [
+    row("Read", tokens(m.input_tokens)),
+    row("Wrote", tokens(m.output_tokens)),
+    row("First token", secs(m.first_token_ms)),
+    row("Speed", speed),
+    row("Total time", secs(m.duration_ms)),
+  ].filter(Boolean);
+  return [
+    h("div", { class: "meter-pop-head" }, h("span", {}, "Context"), h("span", { class: "meter-pop-pct" }, pct)),
+    h("div", { class: "meter-pop-bar" }, h("div", { style: { width: `${share * 100}%` } })),
+    h("div", { class: "meter-pop-note" }, `${used.toLocaleString()} of ${max.toLocaleString()} tokens`),
+    share >= 0.95
+      ? h(
+          "div",
+          { class: "meter-pop-warn" },
+          `${name}'s context is full. Start a new chat, or choose a model that can read more.`,
+        )
+      : null,
+    stats.length ? h("div", { class: "meter-pop-title" }, "Last reply") : null,
+    stats.length ? h("dl", { class: "meter-pop-stats" }, ...stats) : null,
+  ];
+}
+
+/** readReply fills in a model's reply as it streams. It times the reply
+ *  from sentAt, a performance.now() reading. */
+async function readReply(stream, reply, paint, sentAt) {
   let raw = "";
   let thought = "";
   let done = false;
+  const since = () => Math.round(performance.now() - sentAt);
   for await (const { event, data } of stream) {
     if (event === "delta") {
+      reply.first_token_ms ??= since();
       raw += data.content || "";
       thought += data.reasoning || "";
       const split = splitThink(raw);
@@ -1084,6 +1123,7 @@ async function readReply(stream, reply, paint) {
       paint();
     } else if (event === "done") {
       Object.assign(reply, data);
+      reply.duration_ms = since();
       done = true;
     }
   }

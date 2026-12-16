@@ -229,7 +229,8 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 			reply.Error, reply.ErrorDetail = e.Message, e.Detail
 		}
 		if c.Usage != nil {
-			reply.Tokens = c.Usage.PromptTokens + c.Usage.CompletionTokens
+			reply.InputTokens, reply.OutputTokens = c.Usage.PromptTokens, c.Usage.CompletionTokens
+			reply.Tokens = reply.InputTokens + reply.OutputTokens
 		}
 		if len(c.Choices) == 0 {
 			return

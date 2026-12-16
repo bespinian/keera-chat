@@ -333,8 +333,8 @@ func TestReply(t *testing.T) {
 	if opts, _ := h.gw.LastChat()["stream_options"].(map[string]any); opts["include_usage"] != true {
 		t.Errorf("stream_options = %v, want the usage asked for", h.gw.LastChat()["stream_options"])
 	}
-	if reply.Tokens != 42+128 {
-		t.Errorf("tokens = %d, want the prompt and the reply", reply.Tokens)
+	if reply.Tokens != 42+128 || reply.InputTokens != 42 || reply.OutputTokens != 128 {
+		t.Errorf("tokens = %d (%d in, %d out), want the prompt and the reply", reply.Tokens, reply.InputTokens, reply.OutputTokens)
 	}
 	// The request id finds the reply in the gateway's request log.
 	if reply.Request != gatewaytest.RequestID {
