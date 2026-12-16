@@ -530,7 +530,9 @@ export function chatView(app, id, asked = null) {
       "div",
       { class: "msg" },
       body,
-      m.error ? errorEl(m, canRetry) : null,
+      // An agent already has the message in its own history, so it is not
+      // sent again. The person can write a new one instead.
+      m.error ? errorEl(m, canRetry && !m.agent) : null,
       m.trouble ? h("div", { class: "msg-note" }, `Still waiting. ${m.trouble}`) : null,
       m.stopped ? h("div", { class: "msg-note" }, "Stopped.") : null,
       m.finish === "length" ? h("div", { class: "msg-note" }, "The reply reached its length limit.") : null,

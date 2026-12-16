@@ -181,7 +181,12 @@ export function chats(owner) {
     },
 
     remove(id) {
-      return run(chatStores, "readwrite", (t) => forget(t, id));
+      return run(chatStores, "readwrite", (t) => {
+        const req = t.objectStore("conversations").get(id);
+        req.onsuccess = () => {
+          if (req.result?.owner === owner) forget(t, id);
+        };
+      });
     },
 
     /** removeAll deletes all of the owner's chats but keeps settings. */
@@ -226,8 +231,13 @@ export function chats(owner) {
     async importAll(text, skip = new Set()) {
       const { conversations, instructions } = parseExport(text);
       const result = { added: 0, updated: [], ids: [] };
+      // A file may hold one chat twice. The newest copy wins.
+      const newest = new Map();
+      for (const c of conversations) {
+        if (!(newest.get(c.id)?.updated_at >= c.updated_at)) newest.set(c.id, c);
+      }
       await run([...chatStores, "settings"], "readwrite", (t) => {
-        for (const c of conversations) {
+        for (const c of newest.values()) {
           if (skip.has(c.id)) continue;
           const req = t.objectStore("conversations").get(c.id);
           req.onsuccess = () => {
