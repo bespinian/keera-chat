@@ -546,7 +546,9 @@ export function chatView(app, id, asked = null) {
         last,
         copyButton(m),
         m.reasoning ? foldButton(m, i, "showReasoning", icons.thought, "the thought process") : null,
-        canRetry && !m.error ? iconButton(icons.retry, "Answer again", () => send({ regenerate: true })) : null,
+        canRetry && !m.error ? iconButton(icons.retry, "Regenerate", () => send({ regenerate: true })) : null,
+        // An agent keeps its own history, which a copy would not have.
+        conv.agent ? null : iconButton(icons.fork, "Fork conversation", () => fork(i)),
         // The gateway shows why a reply was refused.
         m.request && m.error
           ? openIn(
@@ -905,6 +907,27 @@ export function chatView(app, id, asked = null) {
       reply.error = `The reply could not be kept. Copy anything you need from it now. ${err.message}`;
       reply.error_detail = undefined;
     }
+  }
+
+  /** fork copies the chat up to message i into a new chat and opens it. */
+  async function fork(i) {
+    const now = new Date().toISOString();
+    const copy = {
+      ...conv,
+      id: newID(),
+      title: `${conv.title} (fork)`,
+      created_at: now,
+      updated_at: now,
+      messages: conv.messages.slice(0, i + 1),
+    };
+    try {
+      await app.chats.save(copy);
+    } catch (err) {
+      toast(err.message, "bad");
+      return;
+    }
+    app.saw(summary(copy));
+    app.go(null, "/c/" + copy.id);
   }
 
   /** retitle applies a sidebar rename, so the next save keeps it. */
