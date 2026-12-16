@@ -310,7 +310,7 @@ function parseExport(raw) {
 }
 
 export const idPattern = /^c[0-9a-f]{24}$/;
-// Must match internal/chat/turns.go, so imported chats can be sent.
+// Must match internal/chat/reply.go, so imported chats can be sent.
 export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export const maxImages = 10;
 export const maxFiles = 10;

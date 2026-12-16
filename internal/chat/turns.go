@@ -135,27 +135,3 @@ func splitThink(text string) (answer, thought string) {
 	return strings.TrimLeftFunc(text[end+len("</think>"):], unicode.IsSpace),
 		strings.TrimSpace(text[from:end])
 }
-
-// imagePrefixes are the image formats every API accepts. store.js has the
-// same list and maxImages.
-var imagePrefixes = []string{
-	"data:image/png;base64,", "data:image/jpeg;base64,",
-	"data:image/gif;base64,", "data:image/webp;base64,",
-}
-
-const maxImages = 10
-
-// maxFiles and maxFileBytes match store.js. 512 KB is about 130k tokens.
-const (
-	maxFiles     = 10
-	maxFileBytes = 512 << 10
-)
-
-func validImage(url string) bool {
-	for _, p := range imagePrefixes {
-		if strings.HasPrefix(url, p) && len(url) > len(p) {
-			return true
-		}
-	}
-	return false
-}

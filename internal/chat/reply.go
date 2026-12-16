@@ -132,6 +132,30 @@ func checkMessage(text string, images []string, files []agents.File) string {
 	return checkAttachments(images, files)
 }
 
+// imagePrefixes are the image formats every API accepts. store.js has the
+// same list and maxImages.
+var imagePrefixes = []string{
+	"data:image/png;base64,", "data:image/jpeg;base64,",
+	"data:image/gif;base64,", "data:image/webp;base64,",
+}
+
+const maxImages = 10
+
+// maxFiles and maxFileBytes match store.js. 512 KB is about 130k tokens.
+const (
+	maxFiles     = 10
+	maxFileBytes = 512 << 10
+)
+
+func validImage(url string) bool {
+	for _, p := range imagePrefixes {
+		if strings.HasPrefix(url, p) && len(url) > len(p) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkAttachments says what is wrong with one message's attachments, or ""
 // when nothing is.
 func checkAttachments(images []string, files []agents.File) string {
