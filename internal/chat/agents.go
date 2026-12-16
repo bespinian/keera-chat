@@ -33,15 +33,15 @@ func (s *Server) withAgents(next func(http.ResponseWriter, *http.Request, *calle
 // offeredAgents lists the caller's agents for /api/me. A failure leaves them
 // out, so chat with models still works.
 func (s *Server) offeredAgents(r *http.Request, c *caller) []agents.Agent {
-	base := s.agentsBase(c)
-	if base == "" {
-		return []agents.Agent{}
+	var list []agents.Agent
+	if base := s.agentsBase(c); base != "" {
+		var err error
+		if list, err = s.agents.Agents(r.Context(), base, c.token); err != nil {
+			s.log.Warn("reading the agents failed", "path", r.URL.Path, "error", err)
+			list = nil
+		}
 	}
-	list, err := s.agents.Agents(r.Context(), base, c.token)
-	if err != nil {
-		s.log.Warn("reading the agents failed", "path", r.URL.Path, "error", err)
-		return []agents.Agent{}
-	}
+	// An empty list, not null, for the page.
 	if list == nil {
 		list = []agents.Agent{}
 	}
