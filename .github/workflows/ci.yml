@@ -36,7 +36,7 @@ jobs:
 
       # Pinned, so a new linter release can't break an old commit.
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16
 
