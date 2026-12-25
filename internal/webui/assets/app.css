@@ -1760,7 +1760,7 @@ h3.md-h {
 }
 .modal {
   width: min(520px, 100%);
-  max-height: 88vh;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);

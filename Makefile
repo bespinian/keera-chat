@@ -59,10 +59,7 @@ fmt:
 .PHONY: lint
 lint:
 	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { \
-		echo "golangci-lint is not on PATH. Install it with:"; \
-		echo "  go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"; \
-		echo "CI pins v2.15, so a newer one may report what CI does not."; \
-		exit 1; }
+		echo "golangci-lint is not on PATH."; exit 1; }
 	@$(GOLANGCI_LINT) run ./...
 
 CHAT_IMAGE ?= localhost/keera-chat:latest
@@ -78,7 +75,7 @@ image:
 # describes a stale one. Pinned for reproducible output. Dependabot doesn't
 # read this file.
 SYFT ?= syft
-SYFT_IMAGE ?= docker.io/anchore/syft:v1.57.2
+SYFT_IMAGE ?= docker.io/anchore/syft:v1.58.0
 SBOM_DIR ?= $(BUILD_DIR)/sbom
 # For another format, change SBOM_FILE too.
 SBOM_FORMAT ?= cyclonedx-json
