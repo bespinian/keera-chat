@@ -1,4 +1,4 @@
-// One conversation: the thread and the composer.
+// One conversation: the thread, with the composer below it.
 //
 // A reply keeps streaming when the person leaves. Its state lives in
 // app.live, and whichever view shows that conversation paints it.
@@ -9,41 +9,17 @@
 // still being worked on is picked up again when the chat is opened.
 
 import { render as markdown } from "./markdown.js";
-import {
-  agentHint,
-  agentName,
-  agentOf,
-  chooseEffort,
-  chooseFor,
-  chooseNew,
-  efforts,
-  reader,
-  routerHint,
-} from "./choice.js";
-import { attachFiles, bubbleImages, fileChip, pack, pdfThumb } from "./attach.js";
-import { contextMeter } from "./meter.js";
+import { agentHint, agentName, agentOf, chooseFor, chooseNew, routerHint } from "./choice.js";
+import { bubbleImages, fileChip } from "./attach.js";
+import { autosize, messageComposer, sends } from "./composer.js";
 import { accessNotice, stuckNotice } from "./notices.js";
 import { waiting } from "./reply.js";
 import { resume, send } from "./send.js";
 import { saw } from "./sidebar.js";
 import { app } from "./state.js";
 import { newID, summary } from "./store.js";
-import { icon, icons, agentMark } from "./icons.js";
-import {
-  h,
-  iconButton,
-  iconControl,
-  imageButton,
-  replace,
-  toast,
-  copyText,
-  sentence,
-  setTitle,
-  menu,
-  touch,
-  retryButton,
-  guarded,
-} from "./ui.js";
+import { icons, agentMark } from "./icons.js";
+import { h, iconButton, iconControl, replace, copyText, sentence, setTitle, retryButton, guarded } from "./ui.js";
 
 /** chatView shows conversation id, or a new chat with what was asked for,
  *  { agent } or { model }, if anything. */
@@ -54,11 +30,11 @@ export function chatView(id, asked = null) {
     render,
     paint,
     retitle,
-    focus: () => input.focus(),
+    focus: () => composer.focus(),
     // For send.js.
     load,
     toEnd,
-    restoreMessage,
+    restoreMessage: (text, files) => composer.restoreMessage(text, files),
     restoreEdit,
     started: () => !!conv?.messages.length,
     destroy,
@@ -66,7 +42,6 @@ export function chatView(id, asked = null) {
   // gone means the view was left.
   let gone = false;
   let conv = id ? null : { id: null, title: "", messages: [] };
-  let attached = [];
   let editing = -1;
   // An edit the server refused, shown again in its box.
   let draft = null;
@@ -88,103 +63,16 @@ export function chatView(id, asked = null) {
     },
   });
 
-  const input = h("textarea", {
-    class: "composer-input",
-    rows: "1",
-    "aria-label": "Message",
-    onInput: () => {
-      autosize(input);
-      paintSend();
-    },
-    onKeydown: (e) => {
-      if (sends(e)) {
-        e.preventDefault();
-        submit();
-      }
-      if (e.key === "Escape") live()?.abort.abort();
-    },
-    onPaste: (e) => {
-      const files = [...(e.clipboardData?.files || [])];
-      if (files.length) {
-        e.preventDefault();
-        attach(files);
-      }
-    },
+  const composer = messageComposer({
+    ready: () => !!conv,
+    busy: () => !!live(),
+    onSend: sendHere,
+    onStop: () => live()?.abort.abort(),
   });
-
-  const picker = h("input", {
-    // No accept list: text files can have any name, so attach checks content.
-    type: "file",
-    multiple: true,
-    hidden: true,
-    onChange: () => {
-      const files = [...picker.files];
-      // Clear, so picking the same file again still fires change.
-      picker.value = "";
-      attach(files);
-    },
-  });
-  const tray = h("div", { class: "composer-tray", hidden: true });
-  const attachBtn = iconButton(icons.plus, "Attach files", () => picker.click(), { class: "composer-attach" });
-  // How hard the model thinks, for a model that takes a reasoning effort.
-  const effortBtn = h("button", {
-    class: "composer-effort",
-    type: "button",
-    title: "Effort",
-    "aria-haspopup": "menu",
-    hidden: true,
-    onClick: () =>
-      menu(
-        effortBtn,
-        efforts.map((e) => ({
-          label: e.label,
-          hint: e.hint,
-          checked: e.value === app.choice.effort,
-          onClick: () => {
-            chooseEffort(e.value);
-            paintEffort();
-          },
-        })),
-        { wide: true },
-      ),
-  });
-  const meter = contextMeter();
-  const sendBtn = iconControl(icons.send, "Send", { class: "composer-send", type: "submit" });
-  const stopBtn = iconControl(icons.stop, "Stop the reply", {
-    class: "composer-send composer-stop",
-    hidden: true,
-    onClick: () => live()?.abort.abort(),
-  });
-  const composer = h(
-    "form",
-    {
-      class: "composer",
-      onSubmit: (e) => {
-        e.preventDefault();
-        submit();
-      },
-      onClick: (e) => {
-        if (e.target === composer) input.focus();
-      },
-    },
-    tray,
-    input,
-    h(
-      "div",
-      { class: "composer-row" },
-      attachBtn,
-      h("div", { class: "spacer" }),
-      meter.el,
-      effortBtn,
-      sendBtn,
-      stopBtn,
-    ),
-    picker,
-  );
   const note = h("div", { class: "composer-note" }, "Replies can be wrong. Check what matters.");
   const hero = h("div", { class: "hero" });
   const stuckNote = h("div", { class: "dock-stuck", hidden: true });
-  const dock = h("div", { class: "dock" }, h("div", { class: "column" }, stuckNote, composer, note));
+  const dock = h("div", { class: "dock" }, h("div", { class: "column" }, stuckNote, composer.el, note));
 
   const el = h(
     "div",
@@ -204,7 +92,7 @@ export function chatView(id, asked = null) {
         const files = [...(e.dataTransfer?.files || [])];
         if (files.length) {
           e.preventDefault();
-          attach(files);
+          composer.attach(files);
         }
       },
     },
@@ -219,7 +107,7 @@ export function chatView(id, asked = null) {
   // destroy keeps it again under the chat's id, which a new chat gets on send.
   const kept = app.drafts.get(id || "");
   app.drafts.delete(id || "");
-  if (kept) restore(kept.text, kept.attached);
+  if (kept) composer.restore(kept.text, kept.attached);
 
   /* --------------------------------------------------------- scrolling */
 
@@ -259,15 +147,11 @@ export function chatView(id, asked = null) {
     // chat says why in its place.
     const stuck = !app.choice && !empty;
     dock.hidden = !app.choice && empty;
-    composer.hidden = !app.choice;
     note.hidden = !app.choice || !empty;
     stuckNote.hidden = !stuck;
     if (stuck) replace(stuckNote, stuckNotice(conv));
-    input.placeholder = empty ? "How can I help?" : "Reply…";
+    composer.paint(conv?.messages);
     paintHero();
-    paintEffort();
-    paintSend();
-    meter.paint(app.choice?.model, conv?.messages);
     setTitle(conv?.title);
     if (!conv) {
       replace(thread, h("div", { class: "thread-loading" }, h("div", { class: "spinner" })));
@@ -322,56 +206,6 @@ export function chatView(id, asked = null) {
             }),
         h("h1", { class: "hero-title" }, greeting(app.me.user)),
         app.choice ? heroLine() : accessNotice(),
-      ),
-    );
-  }
-
-  function paintEffort() {
-    const c = app.choice;
-    effortBtn.hidden = !c?.model?.reasoning;
-    if (effortBtn.hidden) return;
-    const e = efforts.find((x) => x.value === c.effort);
-    replace(effortBtn, c.effort ? e.label : "Effort", icon(icons.chevronDown));
-  }
-
-  function paintSend() {
-    const busy = !!live();
-    sendBtn.hidden = busy;
-    stopBtn.hidden = !busy;
-    // No app.choice check: without one, the composer is hidden.
-    sendBtn.disabled = !conv || (!input.value.trim() && !attached.length);
-  }
-
-  function restore(text, files) {
-    input.value = text;
-    attached = files;
-    paintTray();
-    // Once on the page, which has the height to measure.
-    queueMicrotask(() => autosize(input));
-  }
-
-  function paintTray() {
-    tray.hidden = attached.length === 0;
-    replace(
-      tray,
-      attached.map((a) =>
-        h(
-          "div",
-          {
-            class: a.url || a.pages ? "thumb" : "thumb thumb-file",
-            title: a.pages ? null : a.name,
-          },
-          a.pages ? pdfThumb(a.name, a.pages) : a.url ? imageButton(a.url, a.name) : fileChip(a.name),
-          iconControl(icons.close, `Remove ${a.name}`, {
-            class: "thumb-remove",
-            onClick: () => {
-              attached = attached.filter((x) => x !== a);
-              paintTray();
-              paintSend();
-              input.focus();
-            },
-          }),
-        ),
       ),
     );
   }
@@ -619,47 +453,10 @@ export function chatView(id, asked = null) {
     );
   }
 
-  /* ------------------------------------------------------- attachments */
-
-  async function attach(files) {
-    if (!app.choice) return;
-    await attachFiles(attached, files, reader(app.choice));
-    paintTray();
-    paintSend();
-    input.focus();
-  }
-
   /* ----------------------------------------------------------- sending */
-
-  function submit() {
-    const text = input.value.trim();
-    // Without conv, the chat is still loading, so the message waits.
-    if (!conv || (!text && !attached.length) || live() || !app.choice) return;
-    let packed;
-    try {
-      packed = pack(attached, reader(app.choice));
-    } catch (err) {
-      toast(err.message, "bad");
-      return;
-    }
-    // A chat started with only a document is named after it.
-    const about = attached.find((a) => !a.url)?.name;
-    const sent = attached;
-    input.value = "";
-    autosize(input);
-    attached = [];
-    paintTray();
-    sendHere({ content: text, ...packed, about, sent });
-  }
 
   function sendHere(message) {
     send(view, conv, message);
-  }
-
-  /** restoreMessage puts a refused message back in the composer, unless
-   *  something was written there meanwhile. */
-  function restoreMessage(text, files) {
-    if (!input.value) restore(text, files);
   }
 
   /** restoreEdit opens message i's edit box again, with the refused text. */
@@ -739,8 +536,8 @@ export function chatView(id, asked = null) {
     gone = true;
     resized.disconnect();
     // A live reply keeps streaming, and an unsent message waits.
-    const key = view.id || "";
-    if (input.value.trim() || attached.length) app.drafts.set(key, { text: input.value, attached });
+    const unsent = composer.draft();
+    if (unsent) app.drafts.set(view.id || "", unsent);
   }
 
   // Before the first paint, which shows the composer only with a model.
@@ -751,12 +548,6 @@ export function chatView(id, asked = null) {
 }
 
 /* --------------------------------------------------------------- helpers */
-
-/** sends: Enter sends, Shift+Enter adds a line. A touch keyboard has no
- *  Shift, so there Enter adds a line and the button sends. */
-function sends(e) {
-  return e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch();
-}
 
 function copyButton(m) {
   return m.content ? iconButton(icons.copy, "Copy", () => copyText(m.content)) : null;
@@ -783,9 +574,4 @@ function heroLine() {
 function modelName(alias) {
   const m = app.me.models.find((x) => x.alias === alias);
   return m?.name || alias || "";
-}
-
-function autosize(el) {
-  el.style.height = "auto";
-  el.style.height = Math.min(el.scrollHeight, 320) + "px";
 }
