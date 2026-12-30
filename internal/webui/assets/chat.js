@@ -21,6 +21,7 @@ import {
   routerHint,
 } from "./choice.js";
 import { attachFiles, bubbleImages, fileChip, pack, pdfThumb } from "./attach.js";
+import { contextMeter } from "./meter.js";
 import { accessNotice, stuckNotice } from "./notices.js";
 import { waiting } from "./reply.js";
 import { resume, send } from "./send.js";
@@ -39,7 +40,6 @@ import {
   copyText,
   sentence,
   setTitle,
-  svg,
   agentMark,
   menu,
   touch,
@@ -150,30 +150,13 @@ export function chatView(id, asked = null) {
         { wide: true },
       ),
   });
+  const meter = contextMeter();
   const sendBtn = iconControl(icons.send, "Send", { class: "composer-send", type: "submit" });
   const stopBtn = iconControl(icons.stop, "Stop the reply", {
     class: "composer-send composer-stop",
     hidden: true,
     onClick: () => live()?.abort.abort(),
   });
-  // Context meter. pathLength is 100, so the dash offset is the free share.
-  const ring = (cls) =>
-    svg("circle", {
-      class: cls,
-      cx: "10",
-      cy: "10",
-      r: "7.5",
-      pathLength: "100",
-    });
-  const meterFill = ring("composer-meter-fill");
-  // Shown on hover and focus. The ring's label reads it out too.
-  const meterPop = h("div", { class: "meter-pop", id: "meter-pop", role: "tooltip" });
-  const meter = h(
-    "span",
-    { class: "composer-meter", role: "img", tabindex: "0", hidden: true, "aria-describedby": "meter-pop" },
-    svg("svg", { viewBox: "0 0 20 20", "aria-hidden": "true" }, ring("composer-meter-track"), meterFill),
-    meterPop,
-  );
   const composer = h(
     "form",
     {
@@ -188,7 +171,16 @@ export function chatView(id, asked = null) {
     },
     tray,
     input,
-    h("div", { class: "composer-row" }, attachBtn, h("div", { class: "spacer" }), meter, effortBtn, sendBtn, stopBtn),
+    h(
+      "div",
+      { class: "composer-row" },
+      attachBtn,
+      h("div", { class: "spacer" }),
+      meter.el,
+      effortBtn,
+      sendBtn,
+      stopBtn,
+    ),
     picker,
   );
   const note = h("div", { class: "composer-note" }, "Replies can be wrong. Check what matters.");
@@ -277,7 +269,7 @@ export function chatView(id, asked = null) {
     paintHero();
     paintEffort();
     paintSend();
-    paintMeter();
+    meter.paint(app.choice?.model, conv?.messages);
     setTitle(conv?.title);
     if (!conv) {
       replace(thread, h("div", { class: "thread-loading" }, h("div", { class: "spinner" })));
@@ -350,30 +342,6 @@ export function chatView(id, asked = null) {
     stopBtn.hidden = !busy;
     // No app.choice check: without one, the composer is hidden.
     sendBtn.disabled = !conv || (!input.value.trim() && !attached.length);
-  }
-
-  /** paintMeter shows how much of the model's context is used. It hides for
-   *  a router (no context of its own), for a count by another model (models
-   *  count differently), and after a failed reply (maybe refused as too long). */
-  function paintMeter() {
-    const model = app.choice?.model;
-    const max = model?.context;
-    const last = conv?.messages.findLast((m) => m.role === "assistant");
-    const counted = conv?.messages.findLast((m) => m.tokens);
-    meter.hidden = !max || !counted || !!last.error || counted.model !== model.alias;
-    if (meter.hidden) return;
-    const used = counted.tokens;
-    const share = Math.min(used / max, 1);
-    const name = model.name;
-    const full = share >= 0.95;
-    const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
-    const label = full
-      ? `${name}'s context is full.`
-      : `${share < 0.01 ? "Less than 1%" : `About ${pct}`} of ${name}'s context used.`;
-    meter.setAttribute("aria-label", label);
-    meter.classList.toggle("is-high", share >= 0.8);
-    meterFill.setAttribute("stroke-dashoffset", String(100 - share * 100));
-    replace(meterPop, meterStats(counted, { used, max, share, pct, full, name }));
   }
 
   function restore(text, files) {
@@ -794,39 +762,6 @@ function sends(e) {
 
 function copyButton(m) {
   return m.content ? iconButton(icons.copy, "Copy", () => copyText(m.content)) : null;
-}
-
-/** meterStats is the context meter's popover: how full the context is,
- *  then what the reply m read, wrote and took, as far as it is known. */
-function meterStats(m, { used, max, share, pct, full, name }) {
-  const row = (term, value) =>
-    value ? h("div", { class: "meter-pop-row" }, h("dt", {}, term), h("dd", {}, value)) : null;
-  const tokens = (n) => (n ? `${n.toLocaleString()} ${n === 1 ? "token" : "tokens"}` : "");
-  const secs = (ms) => (!ms ? "" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
-  // Writing starts with the first token, so the wait before it is left out.
-  const writing = m.duration_ms - m.first_token_ms;
-  const speed = m.output_tokens && writing > 0 ? `${Math.round(m.output_tokens / (writing / 1000))} tokens/s` : "";
-  const stats = [
-    row("Read", tokens(m.input_tokens)),
-    row("Wrote", tokens(m.output_tokens)),
-    row("First token", secs(m.first_token_ms)),
-    row("Speed", speed),
-    row("Total time", secs(m.duration_ms)),
-  ].filter(Boolean);
-  return [
-    h("div", { class: "meter-pop-head" }, h("span", {}, "Context"), h("span", { class: "meter-pop-pct" }, pct)),
-    h("div", { class: "meter" }, h("div", { class: "meter-fill", style: { width: `${share * 100}%` } })),
-    h("div", { class: "meter-pop-note" }, `${used.toLocaleString()} of ${max.toLocaleString()} tokens`),
-    full
-      ? h(
-          "div",
-          { class: "meter-pop-warn" },
-          `${name}'s context is full. Start a new chat, or choose a model that can read more.`,
-        )
-      : null,
-    stats.length ? h("div", { class: "meter-pop-title" }, "Last reply") : null,
-    stats.length ? h("dl", { class: "meter-pop-stats" }, ...stats) : null,
-  ];
 }
 
 function greeting(user) {
