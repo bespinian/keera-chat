@@ -23,7 +23,7 @@ jobs:
       name: ${{ steps.image.outputs.name }}
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # ghcr.io needs a lowercase owner.
       - name: Name the image
@@ -47,7 +47,7 @@ jobs:
           podman push '${{ steps.image.outputs.ref }}' --digestfile=digest.txt
           echo "digest=$(cat digest.txt)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: sbom
           path: build/sbom/keera-chat.cdx.json
@@ -70,7 +70,7 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Attest the build
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-name: ${{ needs.image.outputs.name }}
           subject-digest: ${{ needs.image.outputs.digest }}
@@ -85,7 +85,7 @@ jobs:
     permissions:
       contents: write # the release and its files
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: sbom
           path: build/sbom
