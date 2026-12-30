@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { idPattern, maxFileBytes, maxFiles, maxImages, newID, parseExport } from "../assets/store.js";
+import { idPattern, maxFileBytes, maxFiles, maxImages, newID } from "../assets/limits.js";
+import { parseExport } from "../assets/transfer.js";
 
 const id = "c" + "0".repeat(24);
 const png = "data:image/png;base64,AAAA";

@@ -131,7 +131,7 @@ func checkMessage(text string, images []string, files []agents.File) string {
 	return checkAttachments(images, files)
 }
 
-// imagePrefixes are the image formats every API accepts. store.js has the
+// imagePrefixes are the image formats every API accepts. limits.js has the
 // same list and maxImages.
 var imagePrefixes = []string{
 	"data:image/png;base64,", "data:image/jpeg;base64,",
@@ -140,7 +140,7 @@ var imagePrefixes = []string{
 
 const maxImages = 10
 
-// maxFiles and maxFileBytes match store.js. 512 KB is about 130k tokens.
+// maxFiles and maxFileBytes match limits.js. 512 KB is about 130k tokens.
 const (
 	maxFiles     = 10
 	maxFileBytes = 512 << 10

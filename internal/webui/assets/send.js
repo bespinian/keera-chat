@@ -6,10 +6,11 @@
 
 import { api, ApiError } from "./api.js";
 import { agentName, reader } from "./choice.js";
+import { newID } from "./limits.js";
 import { endedBy, follow, readReply, turn } from "./reply.js";
 import { saw } from "./sidebar.js";
 import { app } from "./state.js";
-import { exclusive, newID, summary } from "./store.js";
+import { exclusive, summary } from "./store.js";
 import { oneLine, toast } from "./ui.js";
 
 /** send sends a message in target, the conversation view shows, or asks again

@@ -6,7 +6,8 @@ import { loadChats, paintList } from "./sidebar.js";
 import { paintAccount, accountMenu } from "./account.js";
 import { chatView } from "./chat.js";
 import { api, ApiError, whenSignedOut } from "./api.js";
-import { chats, idPattern } from "./store.js";
+import { idPattern } from "./limits.js";
+import { chats } from "./store.js";
 import { idpMark, icon, icons } from "./icons.js";
 import {
   h,

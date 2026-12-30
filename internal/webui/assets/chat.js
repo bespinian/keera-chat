@@ -17,7 +17,8 @@ import { waiting } from "./reply.js";
 import { resume, send } from "./send.js";
 import { saw } from "./sidebar.js";
 import { app } from "./state.js";
-import { newID, summary } from "./store.js";
+import { newID } from "./limits.js";
+import { summary } from "./store.js";
 import { icons, agentMark } from "./icons.js";
 import { h, iconButton, iconControl, replace, copyText, sentence, setTitle, retryButton, guarded } from "./ui.js";
 
