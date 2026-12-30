@@ -1,0 +1,6 @@
+{
+  "image_types": ["image/png", "image/jpeg", "image/gif", "image/webp"],
+  "max_images": 10,
+  "max_files": 10,
+  "max_file_bytes": 524288
+}

@@ -1,6 +1,9 @@
 package chat
 
 import (
+	"encoding/json"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,5 +41,34 @@ func TestFinish(t *testing.T) {
 			t.Errorf("finish(%q, %q) = %q, %q; want %q, %q",
 				c.content, c.reasoning, answer, thought, c.answer, c.thought)
 		}
+	}
+}
+
+// TestLimits checks the limits against the file limits.test.js reads too, so
+// the page and the server agree.
+func TestLimits(t *testing.T) {
+	raw, err := os.ReadFile("testdata/limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want struct {
+		ImageTypes   []string `json:"image_types"`
+		MaxImages    int      `json:"max_images"`
+		MaxFiles     int      `json:"max_files"`
+		MaxFileBytes int      `json:"max_file_bytes"`
+	}
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	var prefixes []string
+	for _, typ := range want.ImageTypes {
+		prefixes = append(prefixes, "data:"+typ+";base64,")
+	}
+	if !slices.Equal(imagePrefixes, prefixes) {
+		t.Errorf("imagePrefixes = %q, want %q", imagePrefixes, prefixes)
+	}
+	if maxImages != want.MaxImages || maxFiles != want.MaxFiles || maxFileBytes != want.MaxFileBytes {
+		t.Errorf("maxImages, maxFiles, maxFileBytes = %d, %d, %d; want %d, %d, %d",
+			maxImages, maxFiles, maxFileBytes, want.MaxImages, want.MaxFiles, want.MaxFileBytes)
 	}
 }
