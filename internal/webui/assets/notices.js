@@ -1,9 +1,10 @@
 // Why a chat cannot be started or go on, and who can fix it.
 
+import { app } from "./state.js";
 import { externalLink, h } from "./ui.js";
 
 /** accessNotice explains why no model is available, and who can fix it. */
-export function accessNotice(app) {
+export function accessNotice() {
   const { me } = app;
   const panel = (path, label) => externalLink(me.gateway_url + path, {}, label);
   const org = me.user.org_name || "your organisation";
@@ -38,7 +39,7 @@ export function accessNotice(app) {
 }
 
 /** stuckNotice explains why a started chat cannot go on. */
-export function stuckNotice(app, conv) {
+export function stuckNotice(conv) {
   if (conv.agent) {
     return notice(
       "This chat's agent is not available",
@@ -51,7 +52,7 @@ export function stuckNotice(app, conv) {
       "This chat is with a model, and none is open to you now. Start a new chat to work with an agent.",
     );
   }
-  return accessNotice(app);
+  return accessNotice();
 }
 
 /** notice is a boxed message: a title, and body below it. */

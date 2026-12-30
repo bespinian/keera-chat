@@ -197,6 +197,25 @@ export async function copyText(text, what = "Copied.") {
   }
 }
 
+/** guarded wraps fn so that an error shows as a toast instead of being lost. */
+export function guarded(fn) {
+  return async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      toast(err.message, "bad");
+    }
+  };
+}
+
+/** download saves data to a JSON file. */
+export function download(data, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  h("a", { href: url, download: name }).click();
+  // The browser reads the file a little after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /* ----------------------------------------------------------------- modal */
 
 /** showDialog opens dialog as a modal and returns a close function. The

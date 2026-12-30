@@ -8,12 +8,25 @@
 // reads until it is done. The task's id is saved with the reply, so a reply
 // still being worked on is picked up again when the chat is opened.
 
-import { api, ApiError } from "./api.js";
 import { render as markdown } from "./markdown.js";
+import {
+  agentHint,
+  agentName,
+  agentOf,
+  chooseEffort,
+  chooseFor,
+  chooseNew,
+  efforts,
+  reader,
+  routerHint,
+} from "./choice.js";
 import { attachFiles, bubbleImages, fileChip, pack, pdfThumb } from "./attach.js";
 import { accessNotice, stuckNotice } from "./notices.js";
-import { endedBy, follow, readReply, turn, waiting } from "./reply.js";
-import { exclusive, newID, summary } from "./store.js";
+import { waiting } from "./reply.js";
+import { resume, send } from "./send.js";
+import { saw } from "./sidebar.js";
+import { app } from "./state.js";
+import { newID, summary } from "./store.js";
 import {
   h,
   icon,
@@ -25,7 +38,6 @@ import {
   toast,
   copyText,
   sentence,
-  oneLine,
   setTitle,
   svg,
   agentMark,
@@ -34,24 +46,9 @@ import {
   retryButton,
 } from "./ui.js";
 
-/** routerHint describes a router that has no description of its own. */
-export const routerHint = "Picks the right model for each message";
-
-/** agentHint describes an agent that has no description of its own. */
-export const agentHint = "An agent with its own tools and workspace";
-
-/** efforts are the reasoning efforts a model that takes one is offered. The
- *  empty one sends none, so the model decides. */
-export const efforts = [
-  { value: "", label: "Default", hint: "The model decides" },
-  { value: "low", label: "Low", hint: "Quicker, for simple questions" },
-  { value: "medium", label: "Medium", hint: "Balanced" },
-  { value: "high", label: "High", hint: "Thinks longest, for hard questions" },
-];
-
 /** chatView shows conversation id, or a new chat with what was asked for,
  *  { agent } or { model }, if anything. */
-export function chatView(app, id, asked = null) {
+export function chatView(id, asked = null) {
   const view = {
     id,
     el: null,
@@ -59,6 +56,11 @@ export function chatView(app, id, asked = null) {
     paint,
     retitle,
     focus: () => input.focus(),
+    // For send.js.
+    load,
+    toEnd,
+    restoreMessage,
+    restoreEdit,
     started: () => !!conv?.messages.length,
     destroy,
   };
@@ -140,7 +142,7 @@ export function chatView(app, id, asked = null) {
           hint: e.hint,
           checked: e.value === app.choice.effort,
           onClick: () => {
-            app.chooseEffort(e.value);
+            chooseEffort(e.value);
             paintEffort();
           },
         })),
@@ -269,7 +271,7 @@ export function chatView(app, id, asked = null) {
     composer.hidden = !app.choice;
     note.hidden = !app.choice || !empty;
     stuckNote.hidden = !stuck;
-    if (stuck) replace(stuckNote, stuckNotice(app, conv));
+    if (stuck) replace(stuckNote, stuckNotice(conv));
     input.placeholder = empty ? "How can I help?" : "Reply…";
     paintHero();
     paintEffort();
@@ -285,6 +287,11 @@ export function chatView(app, id, asked = null) {
       conv.messages.map((m, i) => messageEl(m, i)),
     );
     stick();
+  }
+
+  function toEnd() {
+    atEnd = true;
+    render();
   }
 
   // While a reply streams, only its own node is redrawn, once per frame.
@@ -323,7 +330,7 @@ export function chatView(app, id, asked = null) {
               height: 80,
             }),
         h("h1", { class: "hero-title" }, greeting(app.me.user)),
-        app.choice ? heroLine(app) : accessNotice(app),
+        app.choice ? heroLine() : accessNotice(),
       ),
     );
   }
@@ -452,7 +459,7 @@ export function chatView(app, id, asked = null) {
       const text = box.value.trim();
       if (!text && !m.images?.length && !m.files?.length) return;
       editing = -1;
-      send({ content: text, images: m.images, pdfs: m.pdfs, files: m.files, edit: i });
+      sendHere({ content: text, images: m.images, pdfs: m.pdfs, files: m.files, edit: i });
     };
     const box = h("textarea", {
       class: "edit-input",
@@ -538,7 +545,7 @@ export function chatView(app, id, asked = null) {
         last,
         copyButton(m),
         m.reasoning ? foldButton(m, i, "showReasoning", icons.thought, "the thought process") : null,
-        canRetry && !m.error ? iconButton(icons.retry, "Regenerate", () => send({ regenerate: true })) : null,
+        canRetry && !m.error ? iconButton(icons.retry, "Regenerate", () => sendHere({ regenerate: true })) : null,
         // An agent keeps its own history, which a copy would not have.
         conv.agent ? null : iconButton(icons.fork, "Fork conversation", () => fork(i)),
         // The gateway shows why a reply was refused.
@@ -548,7 +555,7 @@ export function chatView(app, id, asked = null) {
               "Open in Keera Gateway",
             )
           : null,
-        newSpeaker(i, "model") ? h("span", { class: "msg-model" }, modelName(app, m.model)) : null,
+        newSpeaker(i, "model") ? h("span", { class: "msg-model" }, modelName(m.model)) : null,
       ),
       m.reasoning && m.showReasoning
         ? fold("Thought process", h("div", { class: "reasoning-body" }, m.reasoning))
@@ -573,8 +580,8 @@ export function chatView(app, id, asked = null) {
           ? h(
               "span",
               { class: "msg-model msg-agent" },
-              agentMark(agentOf(app, m.agent)?.icon, "avatar-sm"),
-              agentName(app, m.agent),
+              agentMark(agentOf(m.agent)?.icon, "avatar-sm"),
+              agentName(m.agent),
             )
           : null,
       ),
@@ -641,7 +648,7 @@ export function chatView(app, id, asked = null) {
           ? h("details", { class: "error-detail" }, h("summary", {}, "Details"), h("div", {}, m.error_detail))
           : null,
       ),
-      canRetry ? retryButton(() => send({ regenerate: true }), "btn-sm") : null,
+      canRetry ? retryButton(() => sendHere({ regenerate: true }), "btn-sm") : null,
     );
   }
 
@@ -674,234 +681,23 @@ export function chatView(app, id, asked = null) {
     autosize(input);
     attached = [];
     paintTray();
-    send({ content: text, ...packed, about, sent });
+    sendHere({ content: text, ...packed, about, sent });
   }
 
-  async function send({
-    content = "",
-    images = [],
-    pdfs = [],
-    files = [],
-    about = "",
-    // sent is what was in the tray, put back if the message is refused.
-    sent = [],
-    edit = null,
-    regenerate = false,
-  }) {
-    const choice = app.choice;
-    if (!choice || live()) return;
-    const target = conv;
-    const before = target.messages.slice();
-    const lastUser = target.messages.findLastIndex((m) => m.role === "user");
-    if (regenerate && lastUser < 0) return;
-
-    // Shown now, saved once the server accepts it.
-    let ask = null;
-    if (regenerate) {
-      target.messages = target.messages.slice(0, lastUser + 1);
-    } else {
-      ask = {
-        role: "user",
-        content,
-        images,
-        pdfs,
-        files,
-        created_at: new Date().toISOString(),
-      };
-      if (edit !== null) target.messages = target.messages.slice(0, edit);
-      target.messages.push(ask);
-    }
-    const vision = !!reader(choice).vision;
-    const turns = target.messages.map((m) => turn(m, vision));
-    const reply = choice.agent
-      ? { role: "assistant", agent: choice.agent.id, content: "", steps: [], streaming: true }
-      : { role: "assistant", model: choice.model.alias, content: "", reasoning: "", streaming: true };
-    target.messages.push(reply);
-    // A new chat gets its id now, so its reply lives in app.live like any
-    // other. It is saved, and its URL set, only once the server accepts it.
-    const fresh = !target.id;
-    if (fresh) target.id = newID();
-    const state = liveState(target, reply);
-    app.live.set(target.id, state);
-    atEnd = true;
-    render();
-    const paintOwner = painter(target);
-
-    // Until the server accepts the message, nothing is saved and the
-    // conversation can be rolled back.
-    let started = false;
-    let changed = false;
-    try {
-      await exclusive(
-        target.id,
-        async () => {
-          // Another tab may have changed this chat. Sending from a stale copy
-          // would lose that.
-          if (!fresh) {
-            const stored = await app.chats.find(target.id);
-            if (!stored || stored.updated_at !== target.updated_at) {
-              changed = true;
-              throw new ApiError(409, "changed", "This chat changed in another tab, so it was reloaded. Send again.");
-            }
-          }
-          // The agent keeps the history, so it gets only the new message, the
-          // last turn, in a chat whose id it knows before the chat is saved.
-          let stream;
-          const sentAt = performance.now();
-          if (choice.agent) {
-            reply.task = (await api.tellAgent(choice.agent.id, target.id, turns.at(-1))).id;
-          } else {
-            stream = await api.chat(
-              {
-                model: choice.model.alias,
-                model_name: choice.model.name,
-                key_id: choice.key.id,
-                instructions: app.settings.instructions,
-                messages: turns,
-                effort: choice.effort,
-              },
-              state.abort.signal,
-            );
-          }
-          started = true;
-          await begin(target, state, { fresh, content, images, about, choice });
-          await (choice.agent
-            ? follow(state, paintOwner, choice.agent.name)
-            : readReply(stream, reply, paintOwner, sentAt));
-        },
-        () => {
-          throw new ApiError(409, "busy", "A reply is still being written in this chat, perhaps in another tab.");
-        },
-      );
-    } catch (err) {
-      if (started) {
-        endedBy(reply, err);
-      } else if (err instanceof ApiError || err?.name === "AbortError") {
-        // Refused or stopped before the server accepted it: roll back, and put
-        // the message back in the composer or edit box. A chat changed in
-        // another tab is reloaded, so its edit is dropped.
-        target.messages = before;
-        if (edit !== null && app.view === view && !changed) {
-          editing = edit;
-          draft = content;
-        }
-        if (ask && edit === null && app.view === view && !input.value) restore(content, sent);
-        if (err instanceof ApiError && err.code !== "signed_out") toast(err.message, "bad");
-      } else {
-        reply.error = err?.message || "The reply ended unexpectedly.";
-      }
-    } finally {
-      await settle(target, state, started);
-      // A new chat that was never accepted was never saved either.
-      if (fresh && !started) target.id = null;
-      const v = app.view;
-      if (changed && v === view) load();
-      else if (v && (v === view || v.id === target.id)) v.render();
-      if (v === view) input.focus();
-    }
+  function sendHere(message) {
+    send(view, conv, message);
   }
 
-  /** begin saves the conversation once the server accepts the message, so
-   *  it is not lost if the reply fails. A new chat gets its title and URL
-   *  here. */
-  async function begin(target, state, { fresh, content, images, about, choice }) {
-    // Deleted while the server took the message. An agent's message cannot
-    // be stopped on its way, so its task is cancelled once following stops.
-    if (state.deleted) return;
-    const now = new Date().toISOString();
-    if (fresh) {
-      target.title = titleFrom(content, images.length, about);
-      target.created_at = now;
-      if (app.view === view) {
-        view.id = target.id;
-        history.replaceState(null, "", "/c/" + target.id);
-      }
-    }
-    target.agent = choice.agent?.id;
-    if (!choice.agent) {
-      target.model = choice.model.alias;
-      target.key_id = choice.key.id;
-      target.effort = choice.effort;
-    }
-    target.updated_at = now;
-    try {
-      await app.chats.save({
-        ...target,
-        // An agent's reply is kept with its task at once, so it can be
-        // picked up again after a reload.
-        messages: choice.agent ? target.messages : target.messages.filter((m) => m !== state.reply),
-      });
-    } catch {
-      // The final save retries, and the reply shows any error.
-    }
-    if (!state.deleted) app.saw(summary(target));
+  /** restoreMessage puts a refused message back in the composer, unless
+   *  something was written there meanwhile. */
+  function restoreMessage(text, files) {
+    if (!input.value) restore(text, files);
   }
 
-  /** resume follows an agent's reply that was still being worked on when
-   *  the page closed. Another tab may follow it already. */
-  function resume(target, reply) {
-    const state = liveState(target, reply);
-    const paintOwner = painter(target);
-    exclusive(
-      target.id,
-      async () => {
-        if (app.live.has(target.id)) return;
-        // Steps are not saved while the agent works, so read them all again.
-        Object.assign(reply, { streaming: true, steps: [] });
-        app.live.set(target.id, state);
-        paintOwner();
-        try {
-          await follow(state, paintOwner, agentName(app, reply.agent));
-        } catch (err) {
-          // Nothing awaits this, so a rethrown error would be lost.
-          endedBy(reply, err);
-        } finally {
-          await settle(target, state);
-          const v = app.view;
-          if (v && v.id === target.id) v.render();
-        }
-      },
-      () => {},
-    );
-  }
-
-  /** liveState is a reply being written, as app.live holds it. */
-  function liveState(target, reply) {
-    return { conv: target, reply, abort: new AbortController() };
-  }
-
-  /** painter repaints whichever view shows the reply, if any. */
-  function painter(target) {
-    return () => {
-      const v = app.view;
-      if (v && v.id === target.id) v.paint();
-    };
-  }
-
-  /** settle ends a reply: it saves it, unless save is false, and frees the
-   *  chat for the next message. */
-  async function settle(target, state, save = true) {
-    state.reply.streaming = false;
-    // Only for while the reply is followed.
-    delete state.reply.trouble;
-    // Do not bring back a chat deleted while its reply arrived.
-    const keep = save && !state.deleted;
-    if (keep) await saveReply(target, state.reply);
-    // Only after saving, so the next message cannot start from before it.
-    app.live.delete(target.id);
-    if (keep) app.saw(summary(target));
-  }
-
-  /** saveReply keeps a finished reply. If storage fails, the reply says so. */
-  async function saveReply(target, reply) {
-    target.updated_at = new Date().toISOString();
-    reply.created_at ||= target.updated_at;
-    try {
-      await app.chats.save(target);
-    } catch (err) {
-      reply.error = `The reply could not be kept. Copy anything you need from it now. ${err.message}`;
-      reply.error_detail = undefined;
-    }
+  /** restoreEdit opens message i's edit box again, with the refused text. */
+  function restoreEdit(i, text) {
+    editing = i;
+    draft = text;
   }
 
   /** fork copies the chat up to message i into a new chat and opens it. */
@@ -921,7 +717,7 @@ export function chatView(app, id, asked = null) {
       toast(err.message, "bad");
       return;
     }
-    app.saw(summary(copy));
+    saw(summary(copy));
     app.go(null, "/c/" + copy.id);
   }
 
@@ -970,9 +766,8 @@ export function chatView(app, id, asked = null) {
       dock.hidden = true;
       return;
     }
-    app.chooseFor(conv);
-    atEnd = true;
-    render();
+    chooseFor(conv);
+    toEnd();
     const last = conv.messages.at(-1);
     if (!l && last && waiting(last)) resume(conv, last);
   }
@@ -986,7 +781,7 @@ export function chatView(app, id, asked = null) {
   }
 
   // Before the first paint, which shows the composer only with a model.
-  if (!id) app.chooseNew(asked);
+  if (!id) chooseNew(asked);
   render();
   if (id) load();
   return view;
@@ -1037,22 +832,6 @@ function meterStats(m, { used, max, share, pct, full, name }) {
   ];
 }
 
-/** reader is what reads a message: the chosen model, or the agent's model,
- *  which Keera Agents says reads images or not. */
-function reader(choice) {
-  return choice.agent ? { name: choice.agent.name, vision: !!choice.agent.vision } : choice.model;
-}
-
-/** titleFrom names a chat after its first message. Asking the model would
- *  spend the person's budget on every new chat. */
-function titleFrom(text, images, about) {
-  const t = oneLine(text, 60) || oneLine(about || "", 60);
-  if (t) return t;
-  if (images === 1) return "Image";
-  if (images > 1) return "Images";
-  return "New chat";
-}
-
 function greeting(user) {
   const hour = new Date().getHours();
   const part = hour < 5 || hour >= 18 ? "Good evening" : hour < 12 ? "Good morning" : "Good afternoon";
@@ -1063,7 +842,7 @@ function greeting(user) {
 /** heroLine names the model or agent before its description. A description
  *  alone reads as if it were about chat itself. A model with nothing to say
  *  gets no line: the picker already names it. */
-function heroLine(app) {
+function heroLine() {
   const a = app.choice.agent;
   const m = app.choice.model;
   const about = a ? a.description || agentHint : m.description || (m.router ? routerHint : "");
@@ -1071,18 +850,9 @@ function heroLine(app) {
   return h("p", { class: "hero-sub" }, (a || m).name, ": ", sentence(about));
 }
 
-function modelName(app, alias) {
+function modelName(alias) {
   const m = app.me.models.find((x) => x.alias === alias);
   return m?.name || alias || "";
-}
-
-export function agentOf(app, id) {
-  return app.me.agents.find((a) => a.id === id);
-}
-
-/** agentName names an agent, also one no longer offered. */
-function agentName(app, id) {
-  return agentOf(app, id)?.name || "Agent";
 }
 
 function autosize(el) {
