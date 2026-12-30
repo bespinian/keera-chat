@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ type harness struct {
 	t    *testing.T
 	gw   *gatewaytest.Gateway
 	chat *httptest.Server
+	srv  *Server
 	c    *http.Client
 }
 
@@ -45,11 +47,12 @@ func newHarness(t *testing.T) *harness {
 		handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(chatSrv.Close)
-	handler = New(Options{PublicURL: chatSrv.URL, GatewayURL: gwSrv.URL, MaxBodyBytes: 4 << 20},
-		gateway.New(gwSrv.URL), box, slog.New(slog.DiscardHandler)).Handler()
+	srv := New(Options{PublicURL: chatSrv.URL, GatewayURL: gwSrv.URL, MaxBodyBytes: 4 << 20},
+		gateway.New(gwSrv.URL), box, slog.New(slog.DiscardHandler))
+	handler = srv.Handler()
 
 	jar, _ := cookiejar.New(nil)
-	return &harness{t: t, gw: gw, chat: chatSrv, c: &http.Client{Jar: jar}}
+	return &harness{t: t, gw: gw, chat: chatSrv, srv: srv, c: &http.Client{Jar: jar}}
 }
 
 func (h *harness) signIn() {
@@ -442,6 +445,27 @@ func TestRoutersFail(t *testing.T) {
 	h.gw.RoutersStatus = http.StatusUnauthorized
 	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
 		t.Fatalf("GET /api/me with the routers refused = %d, want 401", got)
+	}
+}
+
+// TestMeReadsAtOnce holds back each answer until every call has arrived.
+func TestMeReadsAtOnce(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	var arrived sync.WaitGroup
+	arrived.Add(3)
+	all := make(chan struct{})
+	go func() { arrived.Wait(); close(all) }()
+	h.gw.Before = func(r *http.Request) {
+		arrived.Done()
+		select {
+		case <-all:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s was not read at once with the others", r.URL.Path)
+		}
+	}
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusOK {
+		t.Fatalf("GET /api/me = %d, want 200", got)
 	}
 }
 

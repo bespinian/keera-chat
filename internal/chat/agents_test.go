@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/bespinian/keera-chat/internal/agents"
 )
@@ -228,5 +229,37 @@ func TestAgentsUnreachable(t *testing.T) {
 	}
 	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK || len(me.Agents) != 0 || len(me.Models) == 0 {
 		t.Fatalf("GET /api/me = %d, agents %v, models %v", got, me.Agents, me.Models)
+	}
+}
+
+// A Keera Agents that never answers holds the page back only for a moment,
+// and not at all when the gateway refuses.
+func TestAgentsHang(t *testing.T) {
+	h := newHarness(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	h.gw.ConnectAgents(srv.URL)
+	h.signIn()
+
+	h.srv.agentsWait = 50 * time.Millisecond
+	var me struct {
+		Agents []any
+		Models []any
+	}
+	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK || me.Agents == nil || len(me.Agents) != 0 ||
+		len(me.Models) == 0 {
+		t.Fatalf("GET /api/me = %d, agents %v, models %v", got, me.Agents, me.Models)
+	}
+
+	h.srv.agentsWait = time.Minute
+	h.gw.Revoke()
+	start := time.Now()
+	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
+		t.Fatalf("GET /api/me with the sign-in revoked = %d, want 401", got)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the refusal took %s, waiting for the agents", took)
 	}
 }

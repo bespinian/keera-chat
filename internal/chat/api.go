@@ -1,10 +1,13 @@
 package chat
 
 import (
+	"context"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
+	"github.com/bespinian/keera-chat/internal/agents"
 	"github.com/bespinian/keera-chat/internal/gateway"
 )
 
@@ -62,22 +65,18 @@ type budget struct {
 
 // me returns the person, their keys and the models they may use.
 func (s *Server) me(w http.ResponseWriter, r *http.Request, c *caller) {
-	access, err := s.gw.Access(r.Context(), c.token)
+	o, err := s.offers(r, c)
 	if err != nil {
 		s.gatewayFailed(w, r, err)
 		return
 	}
-	targets, err := s.chatTargets(r, c)
-	if err != nil {
-		s.gatewayFailed(w, r, err)
-		return
-	}
-	keys, pending, inactive := usableKeys(access.Keys, targets)
+	targets := chatTargets(o.models, o.routers)
+	keys, pending, inactive := usableKeys(o.keys, targets)
 	// Only the models some key can reach, in the gateway's order.
-	offered := []modelOut{}
+	usable := []modelOut{}
 	for _, m := range targets {
 		if slices.ContainsFunc(keys, func(k keyOut) bool { return slices.Contains(k.Models, m.Alias) }) {
-			offered = append(offered, m)
+			usable = append(usable, m)
 		}
 	}
 
@@ -96,22 +95,62 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, c *caller) {
 		"user":          user,
 		"gateway_url":   s.opts.GatewayURL,
 		"keys":          keys,
-		"models":        offered,
+		"models":        usable,
 		"pending_keys":  pending,
 		"inactive_keys": inactive,
-		"agents":        s.offeredAgents(r, c),
+		"agents":        o.agents,
 		// Where the panel shows an agent's work in full.
 		"agents_url": c.me.AgentsURL,
 	})
 }
 
+// offered is what a person may use, as its services list it.
+type offered struct {
+	keys    []gateway.Key
+	models  []gateway.Model
+	routers []gateway.Router
+	agents  []agents.Agent
+}
+
+// offers reads all of it at once, so the page waits only for the slowest
+// call. The first failure that matters ends the others.
+func (s *Server) offers(r *http.Request, c *caller) (offered, error) {
+	ctx, fail := context.WithCancelCause(r.Context())
+	defer fail(nil)
+	var o offered
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		access, err := s.gw.Access(ctx, c.token)
+		if err != nil {
+			fail(err)
+		}
+		o.keys = access.Keys
+	})
+	wg.Go(func() {
+		var err error
+		if o.models, err = s.gw.Models(ctx, c.token, c.me.OrgID); err != nil {
+			fail(err)
+		}
+	})
+	wg.Go(func() {
+		var err error
+		o.routers, err = s.gw.Routers(ctx, c.token, c.me.OrgID)
+		switch {
+		case gateway.IsUnauthorized(err):
+			fail(err)
+		case err != nil && ctx.Err() == nil:
+			// The models still work without them.
+			s.log.Warn("reading the routers failed", "path", r.URL.Path, "error", err)
+		}
+	})
+	wg.Go(func() { o.agents = s.offeredAgents(ctx, r.URL.Path, c) })
+	wg.Wait()
+	return o, context.Cause(ctx)
+}
+
 // chatTargets lists enabled chat models, then routers. Subscription models
 // are left out: only Claude Code can use them.
-func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
-	models, err := s.gw.Models(r.Context(), c.token, c.me.OrgID)
-	if err != nil {
-		return nil, err
-	}
+func chatTargets(models []gateway.Model, routers []gateway.Router) []modelOut {
 	out := []modelOut{}
 	vision, reasoning := map[string]bool{}, map[string]bool{}
 	for _, m := range models {
@@ -126,14 +165,6 @@ func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
 			})
 		}
 	}
-	// Failing to read the routers still leaves the models.
-	routers, err := s.gw.Routers(r.Context(), c.token, c.me.OrgID)
-	if err != nil {
-		if gateway.IsUnauthorized(err) {
-			return nil, err
-		}
-		s.log.Warn("reading the routers failed", "path", r.URL.Path, "error", err)
-	}
 	for _, rt := range routers {
 		reaches := rt.Reaches()
 		every := func(can map[string]bool) bool {
@@ -145,7 +176,7 @@ func (s *Server) chatTargets(r *http.Request, c *caller) ([]modelOut, error) {
 			Vision: every(vision), Reasoning: every(reasoning),
 		})
 	}
-	return out, nil
+	return out
 }
 
 // usableKeys returns the active keys with their models, and counts the

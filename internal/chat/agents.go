@@ -2,6 +2,7 @@ package chat
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"strconv"
 
@@ -32,12 +33,17 @@ func (s *Server) withAgents(next func(http.ResponseWriter, *http.Request, *calle
 
 // offeredAgents lists the caller's agents for /api/me. A failure leaves them
 // out, so chat with models still works.
-func (s *Server) offeredAgents(r *http.Request, c *caller) []agents.Agent {
+func (s *Server) offeredAgents(ctx context.Context, path string, c *caller) []agents.Agent {
+	call, cancel := context.WithTimeout(ctx, s.agentsWait)
+	defer cancel()
 	var list []agents.Agent
 	if base := s.agentsBase(c); base != "" {
 		var err error
-		if list, err = s.agents.Agents(r.Context(), base, c.token); err != nil {
-			s.log.Warn("reading the agents failed", "path", r.URL.Path, "error", err)
+		if list, err = s.agents.Agents(call, base, c.token); err != nil {
+			// Not when another call's failure ended this one.
+			if ctx.Err() == nil {
+				s.log.Warn("reading the agents failed", "path", path, "error", err)
+			}
 			list = nil
 		}
 	}

@@ -40,12 +40,18 @@ type Server struct {
 	log    *slog.Logger
 
 	who whoCache
+	// agentsWait is the constant, except in tests.
+	agentsWait time.Duration
 }
+
+// agentsWait is how long the page waits for the list of agents. It is short,
+// since chat with models works without them.
+const agentsWait = 5 * time.Second
 
 func New(opts Options, gw *gateway.Client, box *secret.Box, log *slog.Logger) *Server {
 	return &Server{
 		opts: opts, gw: gw, agents: agents.New(), box: box, log: log,
-		who: whoCache{entries: map[string]whoEntry{}},
+		who: whoCache{entries: map[string]whoEntry{}}, agentsWait: agentsWait,
 	}
 }
 

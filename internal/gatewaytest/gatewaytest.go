@@ -37,6 +37,8 @@ type Gateway struct {
 	TokenTTL time.Duration
 	// RoutersStatus, if set, refuses the routers with this status.
 	RoutersStatus int
+	// Before, if set, runs before each signed-in request is answered.
+	Before func(*http.Request)
 
 	mu         sync.Mutex
 	codes      map[string]string // one-time code → PKCE challenge
@@ -216,6 +218,9 @@ func (g *Gateway) redeem(w http.ResponseWriter, r *http.Request) {
 
 func (g *Gateway) authed(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if g.Before != nil {
+			g.Before(r)
+		}
 		g.mu.Lock()
 		ok := g.tokens[bearer(r)]
 		g.mu.Unlock()
