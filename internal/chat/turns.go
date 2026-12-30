@@ -13,12 +13,12 @@ import (
 type turn struct {
 	Role    string   `json:"role"` // "user" or "assistant"
 	Content string   `json:"content"`
-	Images  []string `json:"images,omitempty"`
+	Images  []string `json:"images"`
 	// Files are attached text files. A PDF arrives as page images, or as
 	// its text for a model that does not read images.
-	Files []agents.File `json:"files,omitempty"`
+	Files []agents.File `json:"files"`
 	// Failed marks a reply that did not come. It is not sent again.
-	Failed bool `json:"failed,omitempty"`
+	Failed bool `json:"failed"`
 }
 
 // replyOut is a reply, as the page stores it.

@@ -357,15 +357,15 @@ export function chatView(app, id, asked = null) {
     const used = counted.tokens;
     const share = Math.min(used / max, 1);
     const name = model.name;
-    const pct = Math.round(share * 100);
-    const label =
-      share >= 0.95
-        ? `${name}'s context is full.`
-        : `${pct < 1 ? "Less than 1%" : `About ${pct}%`} of ${name}'s context used.`;
+    const full = share >= 0.95;
+    const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+    const label = full
+      ? `${name}'s context is full.`
+      : `${share < 0.01 ? "Less than 1%" : `About ${pct}`} of ${name}'s context used.`;
     meter.setAttribute("aria-label", label);
     meter.classList.toggle("is-high", share >= 0.8);
     meterFill.setAttribute("stroke-dashoffset", String(100 - share * 100));
-    replace(meterPop, meterStats(counted, used, max, share, name));
+    replace(meterPop, meterStats(counted, { used, max, share, pct, full, name }));
   }
 
   function restore(text, files) {
@@ -1006,8 +1006,7 @@ function copyButton(m) {
 
 /** meterStats is the context meter's popover: how full the context is,
  *  then what the reply m read, wrote and took, as far as it is known. */
-function meterStats(m, used, max, share, name) {
-  const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+function meterStats(m, { used, max, share, pct, full, name }) {
   const row = (term, value) =>
     value ? h("div", { class: "meter-pop-row" }, h("dt", {}, term), h("dd", {}, value)) : null;
   const tokens = (n) => (n ? `${n.toLocaleString()} ${n === 1 ? "token" : "tokens"}` : "");
@@ -1024,9 +1023,9 @@ function meterStats(m, used, max, share, name) {
   ].filter(Boolean);
   return [
     h("div", { class: "meter-pop-head" }, h("span", {}, "Context"), h("span", { class: "meter-pop-pct" }, pct)),
-    h("div", { class: "meter-pop-bar" }, h("div", { style: { width: `${share * 100}%` } })),
+    h("div", { class: "meter" }, h("div", { class: "meter-fill", style: { width: `${share * 100}%` } })),
     h("div", { class: "meter-pop-note" }, `${used.toLocaleString()} of ${max.toLocaleString()} tokens`),
-    share >= 0.95
+    full
       ? h(
           "div",
           { class: "meter-pop-warn" },

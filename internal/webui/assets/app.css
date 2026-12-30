@@ -1405,19 +1405,10 @@ h3.md-h {
 .meter-pop-pct {
   font-variant-numeric: tabular-nums;
 }
-.meter-pop-bar {
-  height: 6px;
+.meter-pop .meter {
   margin: 8px 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-3);
-  overflow: hidden;
 }
-.meter-pop-bar > div {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-.composer-meter.is-high .meter-pop-bar > div {
+.composer-meter.is-high .meter-fill {
   background: var(--warn);
 }
 .meter-pop-note {

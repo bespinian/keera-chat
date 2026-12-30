@@ -151,15 +151,9 @@ func readError(res *http.Response) error {
 	if res.StatusCode == http.StatusUnauthorized {
 		return &gateway.Error{Status: http.StatusUnauthorized, Code: "agents_rejected", Message: Rejected}
 	}
-	var env struct {
-		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	_ = json.NewDecoder(io.LimitReader(res.Body, gateway.MaxErrorBytes)).Decode(&env)
-	if env.Error.Message == "" {
+	code, msg := gateway.ReadRefusal(res.Body)
+	if msg == "" {
 		return &gateway.Error{Status: http.StatusBadGateway, Message: NoAnswer}
 	}
-	return &gateway.Error{Status: res.StatusCode, Code: env.Error.Code, Message: env.Error.Message}
+	return &gateway.Error{Status: res.StatusCode, Code: string(code), Message: msg}
 }

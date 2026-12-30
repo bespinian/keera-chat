@@ -147,12 +147,9 @@ const (
 )
 
 func validImage(url string) bool {
-	for _, p := range imagePrefixes {
-		if strings.HasPrefix(url, p) && len(url) > len(p) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(imagePrefixes, func(p string) bool {
+		return strings.HasPrefix(url, p) && len(url) > len(p)
+	})
 }
 
 // checkAttachments says what is wrong with one message's attachments, or "".

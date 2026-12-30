@@ -227,7 +227,7 @@ export function chats(owner) {
      *  replaced only by a newer copy, so importing twice adds nothing. Ids in
      *  skip are left alone. Instructions are taken only if the owner has
      *  none. ids lists the chats added or updated. */
-    async importAll(text, skip = new Set()) {
+    async importAll(text, skip) {
       const { conversations, instructions } = parseExport(text);
       const result = { added: 0, updated: [], ids: [] };
       // A file may hold one chat twice. The newest copy wins.
@@ -422,7 +422,7 @@ export function newID() {
 /** exclusive runs fn unless another tab is replying in the same chat, then
  *  calls busy. Without Web Locks (plain http, not localhost), fn just runs. */
 export function exclusive(id, fn, busy) {
-  if (!id || !navigator.locks) return fn();
+  if (!navigator.locks) return fn();
   return navigator.locks.request("keera.chat.reply." + id, { ifAvailable: true }, (lock) => (lock ? fn() : busy()));
 }
 

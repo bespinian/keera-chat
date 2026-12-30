@@ -21,7 +21,7 @@ export function orgChoices(user) {
 /** menuOrgs is what the account menu shows of choices: all of them when
  *  they fit, or else the current one and the ones used last, with more set
  *  to say the rest are a search away. */
-export function menuOrgs(choices, recent = []) {
+export function menuOrgs(choices, recent) {
   if (choices.length <= MENU_MAX) return { shown: choices, more: false };
   const byID = new Map(choices.map((o) => [o.id, o]));
   const current = choices.find((o) => o.current);

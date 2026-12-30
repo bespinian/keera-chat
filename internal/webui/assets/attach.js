@@ -214,13 +214,13 @@ export function bubbleImages(m) {
 }
 
 /** regroup splits a message's images: PDFs as { name, pages }, other
- *  images as { name, url }. */
-function regroup(images = [], pdfs = []) {
+ *  images as { url }. */
+function regroup(images, pdfs = []) {
   const out = [];
   for (let n = 0; n < images.length;) {
     const pdf = pdfs.find((p) => p.at === n && p.pages > 0);
     const pages = pdf ? images.slice(n, n + pdf.pages) : null;
-    out.push(pdf ? { name: pdf.name, pages } : { name: `image ${n + 1}`, url: images[n] });
+    out.push(pdf ? { name: pdf.name, pages } : { url: images[n] });
     n += pages ? pages.length : 1;
   }
   return out;

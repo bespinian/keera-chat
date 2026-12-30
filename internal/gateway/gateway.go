@@ -471,17 +471,22 @@ func (c *Client) send(req *http.Request, token string) (*http.Response, error) {
 	return res, nil
 }
 
-// readError reads {"error": {"message", "code"}}. Anything else, such as a
-// proxy's HTML page, keeps only the status.
-func readError(res *http.Response) error {
+// ReadRefusal reads {"error": {"message", "code"}}. Both are empty for
+// anything else, such as a proxy's HTML page.
+func ReadRefusal(body io.Reader) (code Code, msg string) {
 	var env struct {
 		Error struct {
 			Message string `json:"message"`
 			Code    Code   `json:"code"`
 		} `json:"error"`
 	}
-	_ = json.NewDecoder(io.LimitReader(res.Body, MaxErrorBytes)).Decode(&env)
-	e := NewError(res.StatusCode, env.Error.Code, env.Error.Message)
+	_ = json.NewDecoder(io.LimitReader(body, MaxErrorBytes)).Decode(&env)
+	return env.Error.Code, env.Error.Message
+}
+
+func readError(res *http.Response) error {
+	code, msg := ReadRefusal(res.Body)
+	e := NewError(res.StatusCode, code, msg)
 	e.RequestID = res.Header.Get(RequestIDHeader)
 	return e
 }
