@@ -11,6 +11,8 @@
 import { api, ApiError } from "./api.js";
 import { render as markdown } from "./markdown.js";
 import { attachFiles, bubbleImages, fileChip, pack, pdfThumb } from "./attach.js";
+import { accessNotice, stuckNotice } from "./notices.js";
+import { endedBy, follow, readReply, turn, waiting } from "./reply.js";
 import { exclusive, newID, summary } from "./store.js";
 import {
   h,
@@ -18,14 +20,12 @@ import {
   icons,
   iconButton,
   iconControl,
-  externalLink,
   imageButton,
   replace,
   toast,
   copyText,
   sentence,
   oneLine,
-  count,
   setTitle,
   svg,
   agentMark,
@@ -33,13 +33,6 @@ import {
   touch,
   retryButton,
 } from "./ui.js";
-
-const cutOff = "The reply was cut off before it finished. Try again.";
-
-// How often an agent's task is read while it works.
-const followEvery = 1500;
-// The longest wait between reads while they fail.
-const followMax = 60_000;
 
 /** routerHint describes a router that has no description of its own. */
 export const routerHint = "Picks the right model for each message";
@@ -1011,66 +1004,6 @@ function copyButton(m) {
   return m.content ? iconButton(icons.copy, "Copy", () => copyText(m.content)) : null;
 }
 
-/** waiting reports whether an agent's reply is still being worked on. */
-function waiting(m) {
-  return !!m.task && !m.content && !m.error && !m.stopped;
-}
-
-/** follow reads an agent's task until it is done, and fills in the reply.
- *  It gives up only when Keera Agents no longer has the task. Any other
- *  failure may pass, such as Keera Agents out of reach or refusing the
- *  sign-in for a while, and the agent works on meanwhile. So it keeps trying
- *  and shows why it is still waiting. Only stopping throws. */
-async function follow(state, paint, name) {
-  const { reply } = state;
-  const signal = state.abort.signal;
-  let after = 0;
-  let failures = 0;
-  for (;;) {
-    let t;
-    try {
-      t = await api.agentTask(reply.task, after, signal);
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      // The page shows sign-in. The reply stays waiting, so it is picked up
-      // again after signing in, and the agent's work is not lost.
-      if (err instanceof ApiError && err.code === "signed_out") return;
-      // Keera Agents' own answer: the task is gone, or not this person's.
-      if (err instanceof ApiError && err.code === "not_found") {
-        reply.error = "This reply is no longer in Keera Agents.";
-        reply.error_detail = err.message;
-        return;
-      }
-      reply.trouble = err?.message || "The reply could not be read.";
-      paint();
-      failures++;
-      await pause(Math.min(followEvery * 2 ** (failures + 1), followMax), signal);
-      continue;
-    }
-    if (reply.trouble) {
-      delete reply.trouble;
-      paint();
-    }
-    failures = 0;
-    after = t.after;
-    if (t.steps.length) {
-      reply.steps.push(...t.steps);
-      paint();
-    }
-    if (t.done) {
-      reply.content = t.result || "";
-      if (t.state === "succeeded") reply.content ||= "Done.";
-      else if (t.state === "cancelled") reply.stopped = true;
-      else {
-        reply.error = `${name} could not finish this.`;
-        reply.error_detail = t.error;
-      }
-      return;
-    }
-    await pause(followEvery, signal);
-  }
-}
-
 /** meterStats is the context meter's popover: how full the context is,
  *  then what the reply m read, wrote and took, as far as it is known. */
 function meterStats(m, used, max, share, name) {
@@ -1105,82 +1038,10 @@ function meterStats(m, used, max, share, name) {
   ];
 }
 
-/** readReply fills in a model's reply as it streams. It times the reply
- *  from sentAt, a performance.now() reading. */
-async function readReply(stream, reply, paint, sentAt) {
-  let raw = "";
-  let thought = "";
-  let done = false;
-  const since = () => Math.round(performance.now() - sentAt);
-  for await (const { event, data } of stream) {
-    if (event === "delta") {
-      reply.first_token_ms ??= since();
-      raw += data.content || "";
-      thought += data.reasoning || "";
-      const split = splitThink(raw);
-      reply.content = split.content;
-      reply.reasoning = thought + split.reasoning;
-      paint();
-    } else if (event === "done") {
-      Object.assign(reply, data);
-      reply.duration_ms = since();
-      done = true;
-    }
-  }
-  // The server always ends with "done", even on refusal. Without it, the
-  // stream was cut, such as by a proxy.
-  if (!done) reply.error = cutOff;
-}
-
-/** endedBy marks a reply the server accepted but that did not finish:
- *  stopped by the person, or cut off. */
-function endedBy(reply, err) {
-  if (err?.name === "AbortError") {
-    reply.stopped = true;
-    // The agent may have finished meanwhile, so a failure is ignored.
-    if (reply.task) api.cancelAgentTask(reply.task).catch(() => {});
-  } else {
-    // Browser errors like "network error" only help admins.
-    reply.error = cutOff;
-    reply.error_detail = err?.message;
-  }
-}
-
-/** pause waits ms, or rejects as soon as signal aborts. */
-function pause(ms, signal) {
-  return new Promise((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Stopped", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", stop);
-      resolve();
-    }, ms);
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
-  });
-}
-
 /** reader is what reads a message: the chosen model, or the agent's model,
  *  which Keera Agents says reads images or not. */
 function reader(choice) {
   return choice.agent ? { name: choice.agent.name, vision: !!choice.agent.vision } : choice.model;
-}
-
-/** turn is a message for the server. Failed replies are marked so the
- *  server leaves them out. A model that does not read images refuses them,
- *  so it is told they were left out instead. */
-function turn(m, vision) {
-  const t = { role: m.role, content: m.content || "" };
-  if (m.images?.length && vision) t.images = m.images;
-  else if (m.images?.length) {
-    const note = `[${count(m.images.length, "image")} left out here: this model reads text only]`;
-    t.content = t.content ? `${note}\n\n${t.content}` : note;
-  }
-  if (m.files?.length) t.files = m.files;
-  if (m.error) t.failed = true;
-  return t;
 }
 
 /** titleFrom names a chat after its first message. Asking the model would
@@ -1223,76 +1084,6 @@ export function agentOf(app, id) {
 /** agentName names an agent, also one no longer offered. */
 function agentName(app, id) {
   return agentOf(app, id)?.name || "Agent";
-}
-
-/** accessNotice explains why no model is available, and who can fix it. */
-function accessNotice(app) {
-  const { me } = app;
-  const panel = (path, label) => externalLink(me.gateway_url + path, {}, label);
-  const org = me.user.org_name || "your organisation";
-  let title, body;
-  if (me.keys.length) {
-    title = "Your key does not allow a chat model";
-    body = ["Its rules allow no model that can chat. Ask an administrator of ", org, " to allow one."];
-  } else if (me.pending_keys) {
-    title = "Your key is waiting to be activated";
-    body = [
-      "An administrator issued you a key. Activate it under ",
-      panel("/access", "My access"),
-      " in Keera Gateway, then come back here.",
-    ];
-  } else if (me.user.role === "admin" || me.user.role === "operator") {
-    title = "You have no key yet";
-    body = [
-      "Chat sends with one of your own API keys. As an administrator you can issue one in your name under ",
-      panel("/keys", "API keys"),
-      " in Keera Gateway.",
-    ];
-  } else {
-    title = me.inactive_keys ? "Your key is no longer active" : "You have no access yet";
-    body = [
-      me.inactive_keys ? "It expired or was revoked. " : "",
-      "Ask an administrator of ",
-      org,
-      " for an API key in your name. Once you have one, it works here at once.",
-    ];
-  }
-  return notice(title, body);
-}
-
-/** stuckNotice explains why a started chat cannot go on. */
-function stuckNotice(app, conv) {
-  if (conv.agent) {
-    return notice(
-      "This chat's agent is not available",
-      "Keera Agents may be out of reach, or the agent is no longer shared with you. Reload the page to try again.",
-    );
-  }
-  if (app.me.agents.length) {
-    return notice(
-      "No chat model is available",
-      "This chat is with a model, and none is open to you now. Start a new chat to work with an agent.",
-    );
-  }
-  return accessNotice(app);
-}
-
-/** notice is a boxed message: a title, and body below it. */
-function notice(title, body) {
-  return h("div", { class: "notice" }, h("strong", {}, title), h("p", {}, body));
-}
-
-/** splitThink is splitThink in turns.go, for a reply still streaming. */
-function splitThink(text) {
-  const open = text.match(/^\s*<think>/);
-  const end = text.indexOf("</think>");
-  if (!open && end < 0) return { content: text, reasoning: "" };
-  const from = open ? open[0].length : 0;
-  if (end < 0) return { content: "", reasoning: text.slice(from).trim() };
-  return {
-    content: text.slice(end + "</think>".length).trimStart(),
-    reasoning: text.slice(from, end).trim(),
-  };
 }
 
 function autosize(el) {
