@@ -14,49 +14,18 @@ import { oneLine, toast } from "./ui.js";
 
 /** send sends a message in target, the conversation view shows, or asks again
  *  for its last reply. A refused message goes back to view. */
-export async function send(
-  view,
-  target,
-  {
-    content = "",
-    images = [],
-    pdfs = [],
-    files = [],
-    about = "",
-    // sent is what was in the tray, put back if the message is refused.
-    sent = [],
-    edit = null,
-    regenerate = false,
-  },
-) {
+export async function send(view, target, message) {
   const choice = app.choice;
   if (!choice || app.live.has(target.id)) return;
-  const before = target.messages.slice();
-  const lastUser = target.messages.findLastIndex((m) => m.role === "user");
-  if (regenerate && lastUser < 0) return;
+  const before = target.messages;
+  const asked = asking(before, message);
+  if (!asked) return;
 
   // Shown now, saved once the server accepts it.
-  let ask = null;
-  if (regenerate) {
-    target.messages = target.messages.slice(0, lastUser + 1);
-  } else {
-    ask = {
-      role: "user",
-      content,
-      images,
-      pdfs,
-      files,
-      created_at: new Date().toISOString(),
-    };
-    if (edit !== null) target.messages = target.messages.slice(0, edit);
-    target.messages.push(ask);
-  }
   const vision = !!reader(choice).vision;
-  const turns = target.messages.map((m) => turn(m, vision));
-  const reply = choice.agent
-    ? { role: "assistant", agent: choice.agent.id, content: "", steps: [], streaming: true }
-    : { role: "assistant", model: choice.model.alias, content: "", reasoning: "", streaming: true };
-  target.messages.push(reply);
+  const turns = asked.map((m) => turn(m, vision));
+  const reply = emptyReply(choice);
+  target.messages = [...asked, reply];
   // A new chat gets its id now, so its reply lives in app.live like any
   // other. It is saved, and its URL set, only once the server accepts it.
   const fresh = !target.id;
@@ -73,39 +42,14 @@ export async function send(
     await exclusive(
       target.id,
       async () => {
-        // Another tab may have changed this chat. Sending from a stale copy
-        // would lose that.
-        if (!fresh) {
-          const stored = await app.chats.find(target.id);
-          if (!stored || stored.updated_at !== target.updated_at) {
-            changed = true;
-            throw new ApiError(409, "changed", "This chat changed in another tab, so it was reloaded. Send again.");
-          }
+        changed = !fresh && (await isStale(target));
+        if (changed) {
+          throw new ApiError(409, "changed", "This chat changed in another tab, so it was reloaded. Send again.");
         }
-        // The agent keeps the history, so it gets only the new message, the
-        // last turn, in a chat whose id it knows before the chat is saved.
-        let stream;
-        const sentAt = performance.now();
-        if (choice.agent) {
-          reply.task = (await api.tellAgent(choice.agent.id, target.id, turns.at(-1))).id;
-        } else {
-          stream = await api.chat(
-            {
-              model: choice.model.alias,
-              model_name: choice.model.name,
-              key_id: choice.key.id,
-              instructions: app.settings.instructions,
-              messages: turns,
-              effort: choice.effort,
-            },
-            state.abort.signal,
-          );
-        }
+        const arrive = await request(target, state, choice, turns);
         started = true;
-        await begin(view, target, state, { fresh, content, images, about, choice });
-        await (choice.agent
-          ? follow(state, () => paintView(target), choice.agent.name)
-          : readReply(stream, reply, () => paintView(target), sentAt));
+        await begin(view, target, state, { fresh, message, choice });
+        await arrive();
       },
       () => {
         throw new ApiError(409, "busy", "A reply is still being written in this chat, perhaps in another tab.");
@@ -115,14 +59,9 @@ export async function send(
     if (started) {
       endedBy(reply, err);
     } else if (err instanceof ApiError || err?.name === "AbortError") {
-      // Refused or stopped before the server accepted it: roll back, and put
-      // the message back in the composer or edit box. A chat changed in
-      // another tab is reloaded, so its edit is dropped.
+      // Refused or stopped before the server accepted it.
       target.messages = before;
-      if (ask && app.view === view) {
-        if (edit === null) view.restoreMessage(content, sent);
-        else if (!changed) view.restoreEdit(edit, content);
-      }
+      if (app.view === view) giveBack(view, message, changed);
       if (err instanceof ApiError && err.code !== "signed_out") toast(err.message, "bad");
     } else {
       reply.error = err?.message || "The reply ended unexpectedly.";
@@ -138,16 +77,75 @@ export async function send(
   }
 }
 
+/** asking returns messages up to the one to answer: the new one, the edited
+ *  one, or the last one again. It is null without one to ask again. */
+function asking(messages, { content = "", images = [], pdfs = [], files = [], edit = null, regenerate = false }) {
+  if (regenerate) {
+    const last = messages.findLastIndex((m) => m.role === "user");
+    return last < 0 ? null : messages.slice(0, last + 1);
+  }
+  const ask = { role: "user", content, images, pdfs, files, created_at: new Date().toISOString() };
+  return [...(edit === null ? messages : messages.slice(0, edit)), ask];
+}
+
+function emptyReply({ agent, model }) {
+  return agent
+    ? { role: "assistant", agent: agent.id, content: "", steps: [], streaming: true }
+    : { role: "assistant", model: model.alias, content: "", reasoning: "", streaming: true };
+}
+
+/** isStale reports whether another tab changed or deleted the chat. Sending
+ *  from a stale copy would lose that. */
+async function isStale(target) {
+  const stored = await app.chats.find(target.id);
+  return !stored || stored.updated_at !== target.updated_at;
+}
+
+/** request sends turns. Once the server accepts them, it returns a function
+ *  that fills in the reply as it arrives. */
+async function request(target, state, choice, turns) {
+  const { reply } = state;
+  const paint = () => paintView(target);
+  if (choice.agent) {
+    // The agent keeps the history, so it gets only the new message, the
+    // last turn, in a chat whose id it knows before the chat is saved.
+    reply.task = (await api.tellAgent(choice.agent.id, target.id, turns.at(-1))).id;
+    return () => follow(state, paint, choice.agent.name);
+  }
+  const sentAt = performance.now();
+  const stream = await api.chat(
+    {
+      model: choice.model.alias,
+      model_name: choice.model.name,
+      key_id: choice.key.id,
+      instructions: app.settings.instructions,
+      messages: turns,
+      effort: choice.effort,
+    },
+    state.abort.signal,
+  );
+  return () => readReply(stream, reply, paint, sentAt);
+}
+
+/** giveBack puts a refused message back in the composer or edit box. A chat
+ *  changed in another tab is reloaded, so its edit is dropped. sent is what
+ *  was in the tray. */
+function giveBack(view, { content = "", sent = [], edit = null, regenerate = false }, changed) {
+  if (regenerate) return;
+  if (edit === null) view.restoreMessage(content, sent);
+  else if (!changed) view.restoreEdit(edit, content);
+}
+
 /** begin saves the conversation once the server accepts the message, so
  *  it is not lost if the reply fails. A new chat gets its title and URL
  *  here. */
-async function begin(view, target, state, { fresh, content, images, about, choice }) {
+async function begin(view, target, state, { fresh, message, choice }) {
   // Deleted while the server took the message. An agent's message cannot
   // be stopped on its way, so its task is cancelled once following stops.
   if (state.deleted) return;
   const now = new Date().toISOString();
   if (fresh) {
-    target.title = titleFrom(content, images.length, about);
+    target.title = titleFrom(message);
     target.created_at = now;
     if (app.view === view) {
       view.id = target.id;
@@ -244,10 +242,10 @@ async function saveReply(target, reply) {
 
 /** titleFrom names a chat after its first message. Asking the model would
  *  spend the person's budget on every new chat. */
-function titleFrom(text, images, about) {
-  const t = oneLine(text, 60) || oneLine(about || "", 60);
+function titleFrom({ content = "", images = [], about = "" }) {
+  const t = oneLine(content, 60) || oneLine(about, 60);
   if (t) return t;
-  if (images === 1) return "Image";
-  if (images > 1) return "Images";
+  if (images.length === 1) return "Image";
+  if (images.length > 1) return "Images";
   return "New chat";
 }
