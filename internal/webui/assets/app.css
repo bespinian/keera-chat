@@ -1883,9 +1883,10 @@ h3.md-h {
 
 /* ---------------------------------------------------------------- toasts */
 
+/* Below the top bar: at the bottom they would cover the composer's buttons. */
 .toasts {
   position: fixed;
-  bottom: 18px;
+  top: calc(var(--topbar-height) + 8px);
   right: 18px;
   z-index: 200;
   display: grid;

@@ -348,7 +348,7 @@ export function chatView(id, asked = null) {
     sendBtn.hidden = busy;
     stopBtn.hidden = !busy;
     // No app.choice check: without one, the composer is hidden.
-    sendBtn.disabled = !input.value.trim() && !attached.length;
+    sendBtn.disabled = !conv || (!input.value.trim() && !attached.length);
   }
 
   /** paintMeter shows how much of the model's context is used. It hides for
@@ -666,7 +666,8 @@ export function chatView(id, asked = null) {
 
   function submit() {
     const text = input.value.trim();
-    if ((!text && !attached.length) || live() || !app.choice) return;
+    // Without conv, the chat is still loading, so the message waits.
+    if (!conv || (!text && !attached.length) || live() || !app.choice) return;
     let packed;
     try {
       packed = pack(attached, reader(app.choice));

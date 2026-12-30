@@ -187,7 +187,8 @@ export function resume(target, reply) {
       // Steps are not saved while the agent works, so read them all again.
       Object.assign(reply, { streaming: true, steps: [] });
       app.live.set(target.id, state);
-      paintOwner();
+      // The whole view: the composer now stops the reply rather than sends.
+      viewOf(target)?.render();
       try {
         await follow(state, paintOwner, agentName(reply.agent));
       } catch (err) {
