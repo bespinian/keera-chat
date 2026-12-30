@@ -84,10 +84,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, c *caller) {
 		ID: c.me.UserID, Email: c.me.Email, Name: c.me.Name, Role: c.me.Role,
 		OrgID: c.me.OrgID, OrgName: c.me.OrgName, Orgs: []orgOut{},
 	}
-	for _, o := range c.me.Orgs {
+	for _, org := range c.me.Orgs {
 		// An invitation is accepted in the gateway, not here.
-		if !o.Invited {
-			user.Orgs = append(user.Orgs, orgOut{ID: o.ID, Name: o.Name})
+		if !org.Invited {
+			user.Orgs = append(user.Orgs, orgOut{ID: org.ID, Name: org.Name})
 		}
 	}
 

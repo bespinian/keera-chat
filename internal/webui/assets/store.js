@@ -105,16 +105,21 @@ const newestFirst = (a, b) => (a.updated_at < b.updated_at ? 1 : -1);
 
 /** chats is one owner's conversations and settings. */
 export function chats(owner) {
-  /** change applies fn to one of this owner's conversations and keeps it. */
-  const change = (id, fn) =>
+  /** withOwn calls fn with the transaction and one of this owner's
+   *  conversations, if there is one. */
+  const withOwn = (id, fn) =>
     run(chatStores, "readwrite", (t) => {
       const req = t.objectStore("conversations").get(id);
       req.onsuccess = () => {
-        const c = req.result;
-        if (!c || c.owner !== owner) return;
-        fn(c);
-        keep(t, c);
+        if (req.result?.owner === owner) fn(t, req.result);
       };
+    });
+
+  /** change applies fn to one of this owner's conversations and keeps it. */
+  const change = (id, fn) =>
+    withOwn(id, (t, c) => {
+      fn(c);
+      keep(t, c);
     });
 
   return {
@@ -179,12 +184,7 @@ export function chats(owner) {
     },
 
     remove(id) {
-      return run(chatStores, "readwrite", (t) => {
-        const req = t.objectStore("conversations").get(id);
-        req.onsuccess = () => {
-          if (req.result?.owner === owner) forget(t, id);
-        };
-      });
+      return withOwn(id, (t) => forget(t, id));
     },
 
     /** removeAll deletes all of the owner's chats but keeps settings. */

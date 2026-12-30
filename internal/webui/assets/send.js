@@ -64,7 +64,6 @@ export async function send(
   const state = liveState(target, reply);
   app.live.set(target.id, state);
   view.toEnd();
-  const paintOwner = () => viewOf(target)?.paint();
 
   // Until the server accepts the message, nothing is saved and the
   // conversation can be rolled back.
@@ -105,8 +104,8 @@ export async function send(
         started = true;
         await begin(view, target, state, { fresh, content, images, about, choice });
         await (choice.agent
-          ? follow(state, paintOwner, choice.agent.name)
-          : readReply(stream, reply, paintOwner, sentAt));
+          ? follow(state, () => paintView(target), choice.agent.name)
+          : readReply(stream, reply, () => paintView(target), sentAt));
       },
       () => {
         throw new ApiError(409, "busy", "A reply is still being written in this chat, perhaps in another tab.");
@@ -179,7 +178,6 @@ async function begin(view, target, state, { fresh, content, images, about, choic
  *  the page closed. Another tab may follow it already. */
 export function resume(target, reply) {
   const state = liveState(target, reply);
-  const paintOwner = () => viewOf(target)?.paint();
   exclusive(
     target.id,
     async () => {
@@ -190,7 +188,7 @@ export function resume(target, reply) {
       // The whole view: the composer now stops the reply rather than sends.
       viewOf(target)?.render();
       try {
-        await follow(state, paintOwner, agentName(reply.agent));
+        await follow(state, () => paintView(target), agentName(reply.agent));
       } catch (err) {
         // Nothing awaits this, so a rethrown error would be lost.
         endedBy(reply, err);
@@ -211,6 +209,11 @@ function liveState(target, reply) {
 /** viewOf is the view showing the conversation, or null. */
 function viewOf(target) {
   return app.view?.id === target.id ? app.view : null;
+}
+
+/** paintView paints the reply in the view showing the conversation, if any. */
+function paintView(target) {
+  viewOf(target)?.paint();
 }
 
 /** settle ends a reply: it saves it, unless save is false, and frees the

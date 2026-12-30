@@ -66,7 +66,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /auth/config", s.authConfig)
 	mux.HandleFunc("GET /auth/login", s.signIn)
-	mux.HandleFunc("GET /auth/callback", s.callback)
+	mux.HandleFunc("GET "+callbackPath, s.callback)
 	mux.HandleFunc("POST /auth/logout", s.signOut)
 
 	api := func(pattern string, h handler) { mux.Handle(pattern, s.signedIn(h)) }

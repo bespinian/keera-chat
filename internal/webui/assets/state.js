@@ -8,7 +8,7 @@ export const app = {
   // agent, { agent }.
   choice: null,
   view: null,
-  // Streaming replies by conversation id. See chat.js.
+  // Streaming replies by conversation id. See send.js.
   live: new Map(),
   // Unsent messages, { text, attached }, by conversation id, "" for a new
   // chat. Only while the page is open: attachments can be large.

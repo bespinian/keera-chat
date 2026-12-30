@@ -44,7 +44,7 @@ export function chatView(id, asked = null) {
   let conv = id ? null : { id: null, title: "", messages: [] };
   let editing = -1;
   // An edit the server refused, shown again in its box.
-  let draft = null;
+  let refusedEdit = null;
 
   /* --------------------------------------------------------------- DOM */
 
@@ -274,8 +274,8 @@ export function chatView(id, asked = null) {
       },
       onInput: () => autosize(box),
     });
-    box.value = draft ?? m.content;
-    draft = null;
+    box.value = refusedEdit ?? m.content;
+    refusedEdit = null;
     queueMicrotask(() => {
       autosize(box);
       box.focus();
@@ -462,7 +462,7 @@ export function chatView(id, asked = null) {
   /** restoreEdit opens message i's edit box again, with the refused text. */
   function restoreEdit(i, text) {
     editing = i;
-    draft = text;
+    refusedEdit = text;
   }
 
   /** fork copies the chat up to message i into a new chat and opens it. */

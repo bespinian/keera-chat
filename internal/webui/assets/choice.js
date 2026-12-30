@@ -46,7 +46,7 @@ function choose(alias, keyID, effort) {
  *  falls back to a model. */
 function chooseAgent(id) {
   const agent = agentOf(id);
-  if (!agent) return choose(null, null);
+  if (!agent) return choose();
   app.choice = { agent };
   paintPicker();
 }
