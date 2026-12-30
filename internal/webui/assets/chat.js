@@ -44,6 +44,7 @@ import {
   menu,
   touch,
   retryButton,
+  guarded,
 } from "./ui.js";
 
 /** chatView shows conversation id, or a new chat with what was asked for,
@@ -502,7 +503,7 @@ export function chatView(id, asked = null) {
   function replyEl(m, i) {
     const last = i === conv.messages.length - 1;
     const canRetry = last && !live() && app.choice;
-    const body = h("div", { class: "msg-body" });
+    const body = h("div");
     if (m.streaming && !m.content && m.reasoning) {
       // Otherwise a model that is only thinking looks stuck.
       body.append(h("div", { class: "thinking shimmer" }, "Thinking…"));
@@ -702,7 +703,7 @@ export function chatView(id, asked = null) {
   }
 
   /** fork copies the chat up to message i into a new chat and opens it. */
-  async function fork(i) {
+  const fork = guarded(async (i) => {
     const now = new Date().toISOString();
     const copy = {
       ...conv,
@@ -712,15 +713,10 @@ export function chatView(id, asked = null) {
       updated_at: now,
       messages: conv.messages.slice(0, i + 1),
     };
-    try {
-      await app.chats.save(copy);
-    } catch (err) {
-      toast(err.message, "bad");
-      return;
-    }
+    await app.chats.save(copy);
     saw(summary(copy));
     app.go(null, "/c/" + copy.id);
-  }
+  });
 
   /** retitle applies a sidebar rename, so the next save keeps it. */
   function retitle(title) {

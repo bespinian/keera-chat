@@ -119,7 +119,7 @@ func TestControlRefusals(t *testing.T) {
 		http.StatusServiceUnavailable: NoAnswer,
 		http.StatusBadRequest:         "Keera Gateway could not do this. Reload the page and try again.",
 	} {
-		_, err := answer(t, status, `<html>no</html>`).Access(t.Context(), "t")
+		_, err := answer(t, status, `<html>no</html>`).Keys(t.Context(), "t")
 		if e := gatewayError(t, err); e.Status != status || e.Message != want {
 			t.Errorf("%d: err = %d %q, want %q", status, e.Status, e.Message, want)
 		}

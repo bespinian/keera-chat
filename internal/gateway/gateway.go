@@ -38,11 +38,11 @@ const TooLarge = "This chat is too large to send. Start a new chat, or attach fe
 // CallTimeout bounds every call but Chat, whose reply can take minutes.
 const CallTimeout = 20 * time.Second
 
-// MaxAnswerBytes and MaxErrorBytes limit how much of an answer or a refusal
+// MaxAnswerBytes and maxErrorBytes limit how much of an answer or a refusal
 // is read.
 const (
 	MaxAnswerBytes = 16 << 20
-	MaxErrorBytes  = 64 << 10
+	maxErrorBytes  = 64 << 10
 )
 
 type Client struct {
@@ -240,11 +240,6 @@ type Membership struct {
 	Invited bool   `json:"invited"`
 }
 
-// Access is the person's keys.
-type Access struct {
-	Keys []Key `json:"keys"`
-}
-
 type Key struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
@@ -380,10 +375,13 @@ func (c *Client) SwitchOrg(ctx context.Context, token, orgID string) error {
 	return c.call(ctx, http.MethodPost, "/v1/me/org", token, map[string]string{"org_id": orgID}, nil)
 }
 
-func (c *Client) Access(ctx context.Context, token string) (Access, error) {
-	var out Access
+// Keys lists the person's keys.
+func (c *Client) Keys(ctx context.Context, token string) ([]Key, error) {
+	var out struct {
+		Keys []Key `json:"keys"`
+	}
 	err := c.call(ctx, http.MethodGet, "/v1/access", token, nil, &out)
-	return out, err
+	return out.Keys, err
 }
 
 func (c *Client) Models(ctx context.Context, token, orgID string) ([]Model, error) {
@@ -442,7 +440,7 @@ func (c *Client) call(ctx context.Context, method, path, token string, in, out a
 	}
 	defer func() { _ = res.Body.Close() }()
 	if out == nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, MaxErrorBytes))
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxErrorBytes))
 		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, MaxAnswerBytes)).Decode(out); err != nil {
@@ -480,7 +478,7 @@ func ReadRefusal(body io.Reader) (code Code, msg string) {
 			Code    Code   `json:"code"`
 		} `json:"error"`
 	}
-	_ = json.NewDecoder(io.LimitReader(body, MaxErrorBytes)).Decode(&env)
+	_ = json.NewDecoder(io.LimitReader(body, maxErrorBytes)).Decode(&env)
 	return env.Error.Code, env.Error.Message
 }
 

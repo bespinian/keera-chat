@@ -120,11 +120,10 @@ func (s *Server) offers(r *http.Request, c *caller) (offered, error) {
 	var o offered
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		access, err := s.gw.Access(ctx, c.token)
-		if err != nil {
+		var err error
+		if o.keys, err = s.gw.Keys(ctx, c.token); err != nil {
 			fail(err)
 		}
-		o.keys = access.Keys
 	})
 	wg.Go(func() {
 		var err error

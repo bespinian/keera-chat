@@ -77,9 +77,7 @@ function keep(t, c) {
 }
 
 function forget(t, id) {
-  t.objectStore("conversations").delete(id);
-  t.objectStore("summaries").delete(id);
-  t.objectStore("texts").delete(id);
+  for (const store of chatStores) t.objectStore(store).delete(id);
 }
 
 /** textOf is what search looks through: the messages and the names of their

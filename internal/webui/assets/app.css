@@ -915,10 +915,6 @@ code {
   color: var(--faint);
 }
 
-.msg-body {
-  min-width: 0;
-}
-
 .typing {
   display: flex;
   gap: 5px;
@@ -1336,10 +1332,6 @@ h3.md-h {
   margin-right: 4px;
   border-radius: 50%;
   cursor: help;
-}
-.composer-meter:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .composer-meter svg {
   width: 18px;
