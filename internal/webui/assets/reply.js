@@ -144,7 +144,7 @@ function pause(ms, signal) {
 }
 
 /** splitThink is splitThink in turns.go, for a reply still streaming. */
-function splitThink(text) {
+export function splitThink(text) {
   const open = text.match(/^\s*<think>/);
   const end = text.indexOf("</think>");
   if (!open && end < 0) return { content: text, reasoning: "" };

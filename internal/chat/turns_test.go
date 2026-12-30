@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -35,18 +37,24 @@ func TestWire(t *testing.T) {
 	}
 }
 
+// The page has its own splitThink, tested with the same cases in
+// internal/webui/jstest/reply.test.js.
 func TestSplitThink(t *testing.T) {
-	for in, want := range map[string][2]string{
-		"plain answer":                     {"plain answer", ""},
-		"<think>hmm</think>\n\nThe answer": {"The answer", "hmm"},
-		"  <think>still thinking":          {"", "still thinking"},
-		// The template opened the tag in the prompt.
-		"hmm</think>The answer": {"The answer", "hmm"},
-		"x </think> <think>":    {"<think>", "x"},
-	} {
-		answer, thought := splitThink(in)
-		if answer != want[0] || thought != want[1] {
-			t.Errorf("splitThink(%q) = %q, %q; want %q, %q", in, answer, thought, want[0], want[1])
+	raw, err := os.ReadFile("testdata/splitthink.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ In, Answer, Thought string }
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, tc := range cases {
+		answer, thought := splitThink(tc.In)
+		if answer != tc.Answer || thought != tc.Thought {
+			t.Errorf("splitThink(%q) = %q, %q; want %q, %q", tc.In, answer, thought, tc.Answer, tc.Thought)
 		}
 	}
 }

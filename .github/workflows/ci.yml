@@ -57,3 +57,7 @@ jobs:
         run: make test
         env:
           CGO_ENABLED: "1"
+
+      # The runner comes with Node.js.
+      - name: Test the page's scripts
+        run: make test-js

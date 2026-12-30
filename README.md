@@ -78,7 +78,7 @@ gh attestation verify oci://ghcr.io/bespinian/keera-chat:<tag> --repo bespinian/
 ## Development
 
 ```sh
-make check   # test + vet + fmt-check
+make check   # test + test-js (needs Node.js) + vet + fmt-check
 make lint    # golangci-lint, as CI runs it
 make dev     # live reload at http://localhost:8090
 make build   # build/keera-chat

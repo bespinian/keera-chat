@@ -32,11 +32,18 @@ dev:
 			echo "  gateway  $$KEERA_CHAT_GATEWAY_URL"; echo; exec $(AIR)'
 
 .PHONY: check
-check: test vet fmt-check
+check: test test-js vet fmt-check
 
 .PHONY: test
 test:
 	@$(GO) test -race -cover ./...
+
+NODE ?= node
+
+# Outside assets, so the tests are not embedded.
+.PHONY: test-js
+test-js:
+	@$(NODE) --test internal/webui/jstest/*.test.js
 
 .PHONY: vet
 vet:
