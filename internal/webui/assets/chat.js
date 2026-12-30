@@ -8,10 +8,10 @@
 // reads until it is done. The task's id is saved with the reply, so a reply
 // still being worked on is picked up again when the chat is opened.
 
-import { render as markdown } from "./markdown.js";
-import { agentHint, agentName, agentOf, chooseFor, chooseNew, routerHint } from "./choice.js";
+import { agentHint, chooseFor, chooseNew, routerHint } from "./choice.js";
 import { bubbleImages, fileChip } from "./attach.js";
 import { autosize, messageComposer, sends } from "./composer.js";
+import { copyButton, replyEl } from "./messages.js";
 import { accessNotice, stuckNotice } from "./notices.js";
 import { waiting } from "./reply.js";
 import { resume, send } from "./send.js";
@@ -20,7 +20,7 @@ import { app } from "./state.js";
 import { newID } from "./limits.js";
 import { summary } from "./store.js";
 import { icons, agentMark } from "./icons.js";
-import { h, iconButton, iconControl, replace, copyText, sentence, setTitle, retryButton, guarded } from "./ui.js";
+import { h, iconButton, iconControl, replace, sentence, setTitle, guarded } from "./ui.js";
 
 /** chatView shows conversation id, or a new chat with what was asked for,
  *  { agent } or { model }, if anything. */
@@ -214,7 +214,12 @@ export function chatView(id, asked = null) {
   /* --------------------------------------------------------- messages */
 
   function messageEl(m, i) {
-    return m.role === "user" ? userEl(m, i) : replyEl(m, i);
+    if (m.role === "user") return userEl(m, i);
+    return replyEl(conv, i, {
+      busy: () => !!live(),
+      onRetry: () => sendHere({ regenerate: true }),
+      onFork: fork,
+    });
   }
 
   function userEl(m, i) {
@@ -298,159 +303,6 @@ export function chatView(id, asked = null) {
           h("button", { class: "btn btn-sm btn-primary", type: "button", onClick: save }, "Send"),
         ),
       ),
-    );
-  }
-
-  function replyEl(m, i) {
-    const last = i === conv.messages.length - 1;
-    const canRetry = last && !live() && app.choice;
-    const body = h("div");
-    if (m.streaming && !m.content && m.reasoning) {
-      // Otherwise a model that is only thinking looks stuck.
-      body.append(h("div", { class: "thinking shimmer" }, "Thinking…"));
-    } else if ((m.streaming || waiting(m)) && !m.content) {
-      body.append(
-        h(
-          "div",
-          { class: "typing" },
-          h("i"),
-          h("i"),
-          h("i"),
-          h("span", { class: "visually-hidden" }, "Waiting for the reply"),
-        ),
-      );
-    } else if (m.content) {
-      const md = markdown(m.content);
-      if (m.streaming) md.classList.add("is-streaming");
-      body.append(md);
-    }
-
-    return h(
-      "div",
-      { class: "msg" },
-      body,
-      // An agent already has the message in its own history, so it is not
-      // sent again. The person can write a new one instead.
-      m.error ? errorEl(m, canRetry && !m.agent) : null,
-      m.trouble ? h("div", { class: "msg-note" }, `Still waiting. ${m.trouble}`) : null,
-      m.stopped ? h("div", { class: "msg-note" }, "Stopped.") : null,
-      m.finish === "length" ? h("div", { class: "msg-note" }, "The reply reached its length limit.") : null,
-      m.agent ? agentTail(m, i, last) : modelTail(m, i, last, canRetry),
-    );
-  }
-
-  /** modelTail is a model reply's actions and its thought process. */
-  function modelTail(m, i, last, canRetry) {
-    if (m.streaming) return null;
-    return [
-      actionsEl(
-        last,
-        copyButton(m),
-        m.reasoning ? foldButton(m, i, "showReasoning", icons.thought, "the thought process") : null,
-        canRetry && !m.error ? iconButton(icons.retry, "Regenerate", () => sendHere({ regenerate: true })) : null,
-        // An agent keeps its own history, which a copy would not have.
-        conv.agent ? null : iconButton(icons.fork, "Fork conversation", () => fork(i)),
-        // The gateway shows why a reply was refused.
-        m.request && m.error
-          ? openIn(
-              `${app.me.gateway_url}/requests?request_id=${encodeURIComponent(m.request)}`,
-              "Open in Keera Gateway",
-            )
-          : null,
-        newSpeaker(i, "model") ? h("span", { class: "msg-model" }, modelName(m.model)) : null,
-      ),
-      m.reasoning && m.showReasoning
-        ? fold("Thought process", h("div", { class: "reasoning-body" }, m.reasoning))
-        : null,
-    ];
-  }
-
-  /** agentTail is an agent reply's actions and its steps. The task opens in
-   *  Keera Agents with everything it did. */
-  function agentTail(m, i, last) {
-    if (m.streaming || waiting(m)) return null;
-    const steps = m.steps?.length ? m.steps : null;
-    return [
-      actionsEl(
-        last,
-        copyButton(m),
-        steps ? foldButton(m, i, "showSteps", icons.steps, "the steps") : null,
-        app.me.agents_url && m.task
-          ? openIn(`${app.me.agents_url}/tasks/${encodeURIComponent(m.task)}`, "Open in Keera Agents")
-          : null,
-        newSpeaker(i, "agent")
-          ? h(
-              "span",
-              { class: "msg-model msg-agent" },
-              agentMark(agentOf(m.agent)?.icon, "avatar-sm"),
-              agentName(m.agent),
-            )
-          : null,
-      ),
-      steps && m.showSteps
-        ? fold(
-            "Steps",
-            h(
-              "ol",
-              { class: "reasoning-body agent-steps" },
-              steps.map((step) => h("li", {}, step)),
-            ),
-          )
-        : null,
-    ];
-  }
-
-  /** newSpeaker reports whether reply i comes from another model or agent
-   *  than the reply before it, so its name is worth showing. key is "model"
-   *  or "agent". */
-  function newSpeaker(i, key) {
-    const prev = conv.messages.slice(0, i).findLast((x) => x.role === "assistant");
-    return prev?.[key] !== conv.messages[i][key];
-  }
-
-  /** openIn links a reply to where it is seen in full, in a new tab. */
-  function openIn(href, title) {
-    return iconButton(icons.external, title, undefined, { href });
-  }
-
-  function actionsEl(last, ...buttons) {
-    return h("div", { class: "msg-actions" + (last ? " is-last" : "") }, ...buttons);
-  }
-
-  /** foldButton shows or hides one of a reply's folds, such as m.showSteps. */
-  function foldButton(m, i, key, glyph, what) {
-    return iconButton(
-      glyph,
-      `${m[key] ? "Hide" : "Show"} ${what}`,
-      (e) => {
-        m[key] = !m[key];
-        const node = replyEl(m, i);
-        e.currentTarget.closest(".msg").replaceWith(node);
-        node.querySelector(".reasoning")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      },
-      { "aria-expanded": m[key] ? "true" : "false" },
-    );
-  }
-
-  /** fold goes below the actions, so it opens where the person clicked. */
-  function fold(head, body) {
-    return h("div", { class: "reasoning" }, h("div", { class: "reasoning-head" }, head), body);
-  }
-
-  function errorEl(m, canRetry) {
-    return h(
-      "div",
-      { class: "reply-error", role: "alert" },
-      h(
-        "div",
-        {},
-        sentence(m.error),
-        // The server's own words only help admins, so they stay folded.
-        m.error_detail
-          ? h("details", { class: "error-detail" }, h("summary", {}, "Details"), h("div", {}, m.error_detail))
-          : null,
-      ),
-      canRetry ? retryButton(() => sendHere({ regenerate: true }), "btn-sm") : null,
     );
   }
 
@@ -550,10 +402,6 @@ export function chatView(id, asked = null) {
 
 /* --------------------------------------------------------------- helpers */
 
-function copyButton(m) {
-  return m.content ? iconButton(icons.copy, "Copy", () => copyText(m.content)) : null;
-}
-
 function greeting(user) {
   const hour = new Date().getHours();
   const part = hour < 5 || hour >= 18 ? "Good evening" : hour < 12 ? "Good morning" : "Good afternoon";
@@ -570,9 +418,4 @@ function heroLine() {
   const about = a ? a.description || agentHint : m.description || (m.router ? routerHint : "");
   if (!about) return null;
   return h("p", { class: "hero-sub" }, (a || m).name, ": ", sentence(about));
-}
-
-function modelName(alias) {
-  const m = app.me.models.find((x) => x.alias === alias);
-  return m?.name || alias || "";
 }
