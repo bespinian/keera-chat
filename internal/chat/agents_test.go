@@ -118,9 +118,7 @@ func TestAgents(t *testing.T) {
 		!strings.Contains(string(raw), `"files":[{"name":"report.pdf","text":"[Page 1]\nRevenue grew."}]`) {
 		t.Fatalf("Keera Agents got %s", raw)
 	}
-	var bad struct {
-		Error struct{ Code, Message string }
-	}
+	var bad refusal
 	if got := h.post("/api/agents/agt_scout/messages", map[string]any{
 		"conversation": "c0123", "images": []string{"data:image/svg+xml;base64,PHN2Zz4="},
 	}, &bad); got != http.StatusBadRequest || !strings.Contains(bad.Error.Message, "PNG, JPEG") {
@@ -140,9 +138,7 @@ func TestAgents(t *testing.T) {
 	}
 
 	// Keera Agents' refusal is passed on in its words.
-	var refused struct {
-		Error struct{ Code, Message string }
-	}
+	var refused refusal
 	if got := h.post("/api/agents/agt_gone/messages", map[string]string{"conversation": "c1", "text": "hi"},
 		&refused); got != http.StatusNotFound || refused.Error.Message != "there is no such agent" {
 		t.Fatalf("an unknown agent = %d %+v", got, refused)
@@ -179,9 +175,7 @@ func TestNoAgentsConnected(t *testing.T) {
 	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK || me.Agents == nil || len(me.Agents) != 0 {
 		t.Fatalf("GET /api/me = %d, agents %v; want an empty list", got, me.Agents)
 	}
-	var refused struct {
-		Error struct{ Code string }
-	}
+	var refused refusal
 	if got := h.post("/api/agents/agt_scout/messages", map[string]string{"conversation": "c1", "text": "hi"},
 		&refused); got != http.StatusNotFound || refused.Error.Code != "no_agents" {
 		t.Fatalf("send without Keera Agents = %d %+v", got, refused)
@@ -206,9 +200,7 @@ func TestAgentsRejectSignIn(t *testing.T) {
 	if got := h.do(http.MethodGet, "/api/me", &me); got != http.StatusOK || len(me.Agents) != 0 || len(me.Models) == 0 {
 		t.Fatalf("GET /api/me = %d, agents %v, models %v", got, me.Agents, me.Models)
 	}
-	var refused struct {
-		Error struct{ Code string }
-	}
+	var refused refusal
 	if got := h.do(http.MethodGet, "/api/agents/tasks/task_1?after=0", &refused); got != http.StatusUnauthorized ||
 		refused.Error.Code != "agents_rejected" {
 		t.Fatalf("a task = %d %+v", got, refused)

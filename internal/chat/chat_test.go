@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -57,36 +58,44 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) signIn() {
 	h.t.Helper()
-	res, err := h.c.Get(h.chat.URL + "/auth/login?provider=example")
+	h.land("/auth/login?provider=example")
+}
+
+// get opens path as a browser does. The answer's body is closed.
+func (h *harness) get(path string) *http.Response {
+	h.t.Helper()
+	res, err := h.c.Get(h.chat.URL + path)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	_ = res.Body.Close()
-	if res.Request.URL.Path != "/" || res.Request.URL.RawQuery != "" {
-		h.t.Fatalf("the sign-in ended at %s, not the page", res.Request.URL)
+	return res
+}
+
+// land opens path and checks that its redirects end at the page.
+func (h *harness) land(path string) {
+	h.t.Helper()
+	if at := h.get(path).Request.URL; at.Path != "/" || at.RawQuery != "" {
+		h.t.Fatalf("GET %s ended at %s, not the page", path, at)
 	}
 }
 
+// do sends a request without a body and decodes the answer into out.
 func (h *harness) do(method, path string, out any) int {
 	h.t.Helper()
-	req, _ := http.NewRequest(method, h.chat.URL+path, nil)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := h.c.Do(req)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	if out != nil {
-		_ = json.NewDecoder(res.Body).Decode(out)
-	}
-	return res.StatusCode
+	return h.request(method, path, nil, out)
 }
 
 // post sends in as JSON and decodes the answer into out.
 func (h *harness) post(path string, in, out any) int {
 	h.t.Helper()
 	b, _ := json.Marshal(in)
-	req, _ := http.NewRequest(http.MethodPost, h.chat.URL+path, bytes.NewReader(b))
+	return h.request(http.MethodPost, path, bytes.NewReader(b), out)
+}
+
+func (h *harness) request(method, path string, body io.Reader, out any) int {
+	h.t.Helper()
+	req, _ := http.NewRequest(method, h.chat.URL+path, body)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := h.c.Do(req)
 	if err != nil {
@@ -97,6 +106,11 @@ func (h *harness) post(path string, in, out any) int {
 		_ = json.NewDecoder(res.Body).Decode(out)
 	}
 	return res.StatusCode
+}
+
+// refusal is an error answer.
+type refusal struct {
+	Error struct{ Code, Message string }
 }
 
 type event struct {
@@ -173,9 +187,7 @@ func roles(body map[string]any) string {
 
 func TestSignedOut(t *testing.T) {
 	h := newHarness(t)
-	var out struct {
-		Error struct{ Code string } `json:"error"`
-	}
+	var out refusal
 	if got := h.do(http.MethodGet, "/api/me", &out); got != http.StatusUnauthorized || out.Error.Code != "signed_out" {
 		t.Fatalf("GET /api/me signed out = %d %q, want 401 signed_out", got, out.Error.Code)
 	}
@@ -326,7 +338,7 @@ func TestReply(t *testing.T) {
 		t.Errorf("client header = %q, want %q", h.gw.LastClient(), gateway.ClientName)
 	}
 	if got := roles(h.gw.LastChat()); got != "user" {
-		t.Errorf("first request roles = %s", got)
+		t.Errorf("roles = %s", got)
 	}
 	// Without an effort, the model decides.
 	if _, ok := h.gw.LastChat()["reasoning_effort"]; ok {
@@ -343,22 +355,29 @@ func TestReply(t *testing.T) {
 	if reply.Request != gatewaytest.RequestID {
 		t.Errorf("request = %q, want %q", reply.Request, gatewaytest.RequestID)
 	}
+}
 
-	// Custom instructions go first.
+func TestInstructionsGoFirst(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
 	h.send(map[string]any{"instructions": " Be brief. ", "messages": []turn{
 		{Role: "user", Content: "Hello there"},
-		{Role: "assistant", Content: reply.Content},
+		{Role: "assistant", Content: "Hi."},
 		{Role: "user", Content: "And then?"},
 	}})
 	body := h.gw.LastChat()
 	if got := roles(body); got != "system,user,assistant,user" {
-		t.Errorf("second request roles = %s", got)
+		t.Errorf("roles = %s", got)
 	}
 	if first := body["messages"].([]any)[0].(map[string]any); first["content"] != "Be brief." {
 		t.Errorf("system message = %v", first)
 	}
+}
 
-	// An effort goes to the model as reasoning_effort. Any other is refused.
+// An effort goes to the model as reasoning_effort. Any other is refused.
+func TestEffort(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
 	h.send(map[string]any{"model": "keera-think", "effort": "high", "messages": ask("Think hard")})
 	if got := h.gw.LastChat()["reasoning_effort"]; got != "high" {
 		t.Errorf("reasoning_effort = %v, want high", got)
@@ -366,17 +385,26 @@ func TestReply(t *testing.T) {
 	if status, _ := h.send(map[string]any{"effort": "max", "messages": ask("Think harder")}); status != http.StatusBadRequest {
 		t.Errorf("effort max = %d, want 400", status)
 	}
+}
 
-	// A refusal comes back as a reply with the gateway's words.
-	_, evs = h.send(map[string]any{"messages": ask("Is my budget OK?")})
+// A refusal comes back as a reply with the gateway's words.
+func TestRefusedReply(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	_, evs := h.send(map[string]any{"messages": ask("Is my budget OK?")})
+	var reply replyOut
 	done(t, evs, &reply)
 	if !strings.Contains(reply.Error, "budget of project Research is spent") ||
 		reply.Request != gatewaytest.RequestID {
 		t.Fatalf("refused reply = %+v", reply)
 	}
+}
 
-	// Technical errors become plain words naming the model, with the original
-	// as the detail. What arrived before a failure is kept.
+// Technical errors become plain words naming the model, with the original as
+// the detail. What arrived before a failure is kept.
+func TestReplyErrors(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
 	for name, c := range map[string]struct{ ask, model, err, detail, content string }{
 		"overloaded":          {"Are you overloaded?", "Keera Speed", "Keera Speed is not working right now", "The engine is currently overloaded", ""},
 		"overloaded, no name": {"Are you overloaded?", "", "keera-speed is not working right now", "The engine is currently overloaded", ""},
@@ -389,7 +417,7 @@ func TestReply(t *testing.T) {
 		"cut off":     {"Will the line drop?", "Keera Speed", "The reply was cut off", "", "Let me think about "},
 		"unreadable":  {"Is this garbled?", "Keera Speed", "The reply could not be read", "", ""},
 	} {
-		_, evs = h.send(map[string]any{"messages": ask(c.ask), "model_name": c.model})
+		_, evs := h.send(map[string]any{"messages": ask(c.ask), "model_name": c.model})
 		var reply replyOut
 		done(t, evs, &reply)
 		if !strings.HasPrefix(reply.Error, c.err) || !strings.HasPrefix(reply.ErrorDetail, c.detail) {
@@ -402,8 +430,12 @@ func TestReply(t *testing.T) {
 			t.Errorf("%s: /api/me = %d after the reply", name, status)
 		}
 	}
+}
 
-	// A failed turn is not sent again, nor is its question.
+// A failed turn is not sent again, nor is its question.
+func TestFailedTurnNotSentAgain(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
 	h.send(map[string]any{"messages": []turn{
 		{Role: "user", Content: "Hello there"},
 		{Role: "assistant", Content: "Hi."},
@@ -597,9 +629,7 @@ func TestRevokedAtGateway(t *testing.T) {
 		t.Fatalf("GET /api/me = %d", got)
 	}
 	h.gw.Revoke()
-	var out struct {
-		Error struct{ Code string } `json:"error"`
-	}
+	var out refusal
 	if got := h.do(http.MethodGet, "/api/me", &out); got != http.StatusUnauthorized || out.Error.Code != "signed_out" {
 		t.Fatalf("GET /api/me after revoking = %d %q, want 401 signed_out", got, out.Error.Code)
 	}
@@ -612,16 +642,8 @@ func TestCallbackChecksState(t *testing.T) {
 	h := newHarness(t)
 	h.c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	// Start a sign-in, to get the login cookie.
-	res, err := h.c.Get(h.chat.URL + "/auth/login?provider=example")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	res, err = h.c.Get(h.chat.URL + "/auth/callback?code=abc&state=forged")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
+	h.get("/auth/login?provider=example")
+	res := h.get("/auth/callback?code=abc&state=forged")
 	if loc := res.Header.Get("Location"); loc != "/" {
 		t.Fatalf("a callback this browser did not start went to %q, want the page", loc)
 	}
@@ -643,28 +665,12 @@ func TestCallbackChecksState(t *testing.T) {
 // TestCallbackFails checks that a failed sign-in signs no one in, and says
 // why on the sign-in screen.
 func TestCallbackFails(t *testing.T) {
-	get := func(h *harness, path string) {
-		t.Helper()
-		res, err := h.c.Get(h.chat.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
-		if res.Request.URL.Path != "/" {
-			t.Fatalf("GET %s ended at %s, not the page", path, res.Request.URL)
-		}
-	}
 	// start begins a sign-in without going to the gateway, and returns its state.
 	start := func(h *harness) string {
 		t.Helper()
 		h.c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		defer func() { h.c.CheckRedirect = nil }()
-		res, err := h.c.Get(h.chat.URL + "/auth/login?provider=example")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
-		loc, err := url.Parse(res.Header.Get("Location"))
+		loc, err := h.get("/auth/login?provider=example").Location()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -675,10 +681,10 @@ func TestCallbackFails(t *testing.T) {
 		run  func(h *harness)
 		want string
 	}{
-		"not started here": {func(h *harness) { get(h, "/auth/callback?code=abc&state=abc") }, "took too long"},
-		"no code":          {func(h *harness) { get(h, "/auth/callback?state="+start(h)) }, "without a code"},
+		"not started here": {func(h *harness) { h.land("/auth/callback?code=abc&state=abc") }, "took too long"},
+		"no code":          {func(h *harness) { h.land("/auth/callback?state=" + start(h)) }, "without a code"},
 		"code refused": {
-			func(h *harness) { get(h, "/auth/callback?code=forged&state="+start(h)) },
+			func(h *harness) { h.land("/auth/callback?code=forged&state=" + start(h)) },
 			"expired or was already completed",
 		},
 		"token expired": {func(h *harness) { h.gw.TokenTTL = -time.Hour; h.signIn() }, "already expired"},
@@ -716,23 +722,12 @@ func TestSilentSignIn(t *testing.T) {
 		}
 		return cfg.Silent
 	}
-	trySilent := func() {
-		t.Helper()
-		res, err := h.c.Get(h.chat.URL + "/auth/login?silent=1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
-		if res.Request.URL.Path != "/" || res.Request.URL.RawQuery != "" {
-			t.Fatalf("the silent sign-in ended at %s, not the page", res.Request.URL)
-		}
-	}
 
 	h.gw.SignedOut = true
 	if !silent() {
 		t.Fatal("a new browser was not asked to sign in silently")
 	}
-	trySilent()
+	h.land("/auth/login?silent=1")
 	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusUnauthorized {
 		t.Fatalf("signed out at the gateway, GET /api/me = %d, want 401", got)
 	}
@@ -752,7 +747,7 @@ func TestSilentSignIn(t *testing.T) {
 	h.gw.SignedOut = false
 	jar, _ := cookiejar.New(nil)
 	h.c.Jar = jar
-	trySilent()
+	h.land("/auth/login?silent=1")
 	if got := h.do(http.MethodGet, "/api/me", nil); got != http.StatusOK {
 		t.Fatalf("after a silent sign-in, GET /api/me = %d, want 200", got)
 	}
@@ -782,11 +777,7 @@ func TestPageAndHeaders(t *testing.T) {
 		"/c/c00000000000000": "text/html",
 		"/assets/app.js":     "text/javascript",
 	} {
-		res, err := h.c.Get(h.chat.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
+		res := h.get(path)
 		if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), want) {
 			t.Errorf("GET %s = %d %s", path, res.StatusCode, res.Header.Get("Content-Type"))
 		}
@@ -799,11 +790,7 @@ func TestPageAndHeaders(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/assets/nope.js", "/api/nope"} {
-		res, err := h.c.Get(h.chat.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = res.Body.Close()
+		res := h.get(path)
 		if res.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, res.StatusCode)
 		}
