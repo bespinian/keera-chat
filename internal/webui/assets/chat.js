@@ -28,10 +28,9 @@ import { resume, send } from "./send.js";
 import { saw } from "./sidebar.js";
 import { app } from "./state.js";
 import { newID, summary } from "./store.js";
+import { icon, icons, agentMark } from "./icons.js";
 import {
   h,
-  icon,
-  icons,
   iconButton,
   iconControl,
   imageButton,
@@ -40,7 +39,6 @@ import {
   copyText,
   sentence,
   setTitle,
-  agentMark,
   menu,
   touch,
   retryButton,

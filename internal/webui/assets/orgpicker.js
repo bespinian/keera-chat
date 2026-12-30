@@ -1,7 +1,8 @@
 // The organisation switcher in the account menu, for someone in several. It
 // matches the one in Keera Gateway, without what only operators see there.
 
-import { h, icon, icons, modal, remember, remembered } from "./ui.js";
+import { icon, icons } from "./icons.js";
+import { h, modal, remember, remembered } from "./ui.js";
 
 /** MENU_MAX is how many organisations the account menu lists in full. With
  *  more, it lists the ones used last and opens a searchable list for the

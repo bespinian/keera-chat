@@ -8,7 +8,8 @@
 // page's index. A PDF sent as text is one of its files.
 
 import { imageTypes, maxImages, maxFiles, maxFileBytes } from "./store.js";
-import { h, icon, icons, imageButton, toast, count } from "./ui.js";
+import { icon, icons } from "./icons.js";
+import { h, imageButton, toast, count } from "./ui.js";
 
 // Providers scale larger images down anyway, and each image is resent with
 // every later message.

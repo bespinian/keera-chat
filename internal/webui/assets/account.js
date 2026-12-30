@@ -4,11 +4,10 @@ import { app, els } from "./state.js";
 import { loadChats, paintList, drop } from "./sidebar.js";
 import { api } from "./api.js";
 import { orgChoices, menuOrgs, recentOrgs, noteRecent, pickOrg } from "./orgpicker.js";
+import { icon, icons, agentIcon } from "./icons.js";
 import {
   h,
   replace,
-  icon,
-  icons,
   externalLink,
   toast,
   guarded,
@@ -21,7 +20,6 @@ import {
   count,
   sentence,
   day,
-  agentIcon,
   initials,
   theme,
   setTheme,

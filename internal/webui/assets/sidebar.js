@@ -1,7 +1,8 @@
 // The list of chats in the sidebar, and what can be done with each.
 
 import { app, els } from "./state.js";
-import { h, replace, icons, iconButton, toast, guarded, download, confirmDialog, menu, oneLine } from "./ui.js";
+import { icons } from "./icons.js";
+import { h, replace, iconButton, toast, guarded, download, confirmDialog, menu, oneLine } from "./ui.js";
 
 /** loadChats reads the chats and settings kept in this browser. */
 export async function loadChats() {

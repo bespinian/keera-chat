@@ -5,7 +5,8 @@
 //
 // It is forgiving, since it renders partial replies while they stream.
 
-import { h, icon, icons, copyText, externalLink } from "./ui.js";
+import { icon, icons } from "./icons.js";
+import { h, copyText, externalLink } from "./ui.js";
 
 export function render(text) {
   return h(

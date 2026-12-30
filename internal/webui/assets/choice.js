@@ -2,7 +2,8 @@
 // agent.
 
 import { app, els } from "./state.js";
-import { h, replace, icon, icons, menu, agentIcon, remembered, remember } from "./ui.js";
+import { icon, icons, agentIcon } from "./icons.js";
+import { h, replace, menu, remembered, remember } from "./ui.js";
 
 /** routerHint describes a router that has no description of its own. */
 export const routerHint = "Picks the right model for each message";
