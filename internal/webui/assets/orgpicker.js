@@ -73,7 +73,7 @@ export async function pickOrg(choices, onPick) {
     choices.findIndex((o) => o.current),
   );
 
-  const listID = "org-list-" + Math.random().toString(36).slice(2, 8);
+  const listID = "org-list";
   const list = h("div", {
     class: "org-list",
     id: listID,

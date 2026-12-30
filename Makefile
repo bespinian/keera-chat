@@ -26,7 +26,6 @@ dev:
 		KEERA_CHAT_PUBLIC_URL="$${KEERA_CHAT_PUBLIC_URL:-http://localhost:8090}" \
 		KEERA_CHAT_SECRET_KEY="$${KEERA_CHAT_SECRET_KEY:-dev-secret-key-not-for-real-use}" \
 		KEERA_CHAT_ADDR="$${KEERA_CHAT_ADDR:-127.0.0.1:8090}" \
-		KEERA_CHAT_LOG_FORMAT="$${KEERA_CHAT_LOG_FORMAT:-text}" \
 		KEERA_CHAT_LOG_LEVEL="$${KEERA_CHAT_LOG_LEVEL:-debug}" \
 		sh -c 'echo; echo "  chat     $$KEERA_CHAT_PUBLIC_URL"; \
 			echo "  gateway  $$KEERA_CHAT_GATEWAY_URL"; echo; exec $(AIR)'

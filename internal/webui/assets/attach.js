@@ -99,7 +99,7 @@ export function pack(attached, model) {
   const pdfs = [];
   const files = [];
   for (const a of attached) {
-    if (a.pdf && model.vision && a.pages) {
+    if (model.vision && a.pages) {
       pdfs.push({ name: a.name, at: images.length, pages: a.pages.length });
       images.push(...a.pages);
     } else if (a.url) {

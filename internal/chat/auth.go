@@ -66,7 +66,7 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 	// Shown once. Cleared only after the gateway answered, so it is not lost.
 	var signInError string
 	if s.readSealed(r, errorCookie, &signInError) {
-		s.clearCookie(w, errorCookie, "/auth")
+		s.clearCookie(w, errorCookie)
 	}
 	_, err = r.Cookie(askedCookie)
 	notAsked := err != nil
@@ -83,7 +83,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		State: randomVerifier(), Verifier: randomVerifier(),
 		Expires: time.Now().Add(signInTTL).Unix(),
 	}
-	if err := s.setSealed(w, signInCookie, "/auth", p, signInTTL); err != nil {
+	if err := s.setSealed(w, signInCookie, p, signInTTL); err != nil {
 		s.failed(w, r, err)
 		return
 	}
@@ -96,7 +96,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	// It is asked once per browser session, so a no is not asked again.
 	// Otherwise the gateway does not guess between providers.
 	if r.URL.Query().Get("silent") == "1" {
-		http.SetCookie(w, s.cookie(askedCookie, "1", "/auth", 0))
+		http.SetCookie(w, s.cookie(askedCookie, "1", 0))
 		q.Set("silent", "1")
 	} else if provider := r.URL.Query().Get("provider"); provider != "" {
 		q.Set("provider", provider)
@@ -108,7 +108,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	var p signInState
 	ok := s.readSealed(r, signInCookie, &p)
-	s.clearCookie(w, signInCookie, "/auth")
+	s.clearCookie(w, signInCookie)
 	q := r.URL.Query()
 	switch {
 	case !ok || time.Now().Unix() > p.Expires:
@@ -143,7 +143,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.failSignIn(w, r, "The gateway issued a sign-in that has already expired. Try again.")
 		return
 	}
-	if err := s.setSealed(w, sessionCookie, "/", session{
+	if err := s.setSealed(w, sessionCookie, session{
 		Token:   tok.Token,
 		Expires: tok.ExpiresAt.Unix(),
 	}, ttl); err != nil {
@@ -151,7 +151,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Once this sign-in ends, the gateway may be asked again.
-	s.clearCookie(w, askedCookie, "/auth")
+	s.clearCookie(w, askedCookie)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
@@ -166,14 +166,14 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.clearSession(w)
 	// The browser may still be signed in to the gateway's panel. Without
 	// this, the sign-in screen would sign the person straight back in.
-	http.SetCookie(w, s.cookie(askedCookie, "1", "/auth", 0))
+	http.SetCookie(w, s.cookie(askedCookie, "1", 0))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // failSignIn puts the reason in a sealed cookie, not the URL. Otherwise a
 // link could show anyone's words on the sign-in screen.
 func (s *Server) failSignIn(w http.ResponseWriter, r *http.Request, msg string) {
-	if err := s.setSealed(w, errorCookie, "/auth", msg, errorTTL); err != nil {
+	if err := s.setSealed(w, errorCookie, msg, errorTTL); err != nil {
 		s.failed(w, r, err)
 		return
 	}
@@ -191,17 +191,17 @@ func (s *Server) readSession(r *http.Request) (session, bool) {
 	return sess, true
 }
 
-func (s *Server) clearSession(w http.ResponseWriter) { s.clearCookie(w, sessionCookie, "/") }
+func (s *Server) clearSession(w http.ResponseWriter) { s.clearCookie(w, sessionCookie) }
 
 // setSealed seals v under the cookie's name, so one cookie's value cannot
 // pass as another's.
-func (s *Server) setSealed(w http.ResponseWriter, name, path string, v any, ttl time.Duration) error {
+func (s *Server) setSealed(w http.ResponseWriter, name string, v any, ttl time.Duration) error {
 	plain, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
 	http.SetCookie(w, s.cookie(name, base64.RawURLEncoding.EncodeToString(
-		s.box.Seal("cookie:"+name, plain)), path, int(ttl.Seconds())))
+		s.box.Seal("cookie:"+name, plain)), int(ttl.Seconds())))
 	return nil
 }
 
@@ -221,13 +221,17 @@ func (s *Server) readSealed(r *http.Request, name string, v any) bool {
 	return json.Unmarshal(plain, v) == nil
 }
 
-func (s *Server) clearCookie(w http.ResponseWriter, name, path string) {
-	http.SetCookie(w, s.cookie(name, "", path, -1))
+func (s *Server) clearCookie(w http.ResponseWriter, name string) {
+	http.SetCookie(w, s.cookie(name, "", -1))
 }
 
 // cookie is HttpOnly and Lax: sent on the gateway's redirect back, but not
-// with another site's POST.
-func (s *Server) cookie(name, value, path string, maxAge int) *http.Cookie {
+// with another site's POST. Only the session is needed outside /auth.
+func (s *Server) cookie(name, value string, maxAge int) *http.Cookie {
+	path := "/auth"
+	if name == sessionCookie {
+		path = "/"
+	}
 	return &http.Cookie{
 		Name: name, Value: value, Path: path, MaxAge: maxAge,
 		HttpOnly: true, Secure: s.opts.SecureCookies, SameSite: http.SameSiteLaxMode,

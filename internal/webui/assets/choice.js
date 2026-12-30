@@ -20,6 +20,12 @@ export const efforts = [
   { value: "high", label: "High", hint: "Thinks longest, for hard questions" },
 ];
 
+/** pick sets what the next message goes to, and shows it. */
+function pick(choice) {
+  app.choice = choice;
+  paintPicker();
+}
+
 /** choose sets the model, key and effort for the next message: the ones
  *  asked for if still allowed, else the last picked, else the first. An
  *  effort of undefined means the last picked for that model. Someone with
@@ -27,9 +33,7 @@ export const efforts = [
 function choose(alias, keyID, effort) {
   const models = app.me.models;
   if (!models.length) {
-    app.choice = app.me.agents.length ? { agent: app.me.agents[0] } : null;
-    paintPicker();
-    return;
+    return pick(app.me.agents.length ? { agent: app.me.agents[0] } : null);
   }
   const model =
     models.find((m) => m.alias === alias) || models.find((m) => m.alias === remembered("model")) || models[0];
@@ -38,25 +42,21 @@ function choose(alias, keyID, effort) {
     keys.find((k) => k.id === keyID) || keys.find((k) => k.id === remembered("key:" + model.alias)) || keys[0];
   effort ??= remembered("effort:" + model.alias);
   if (!model.reasoning || !efforts.some((e) => e.value === effort)) effort = "";
-  app.choice = { model, key, effort };
-  paintPicker();
+  pick({ model, key, effort });
 }
 
-/** chooseAgent sends the next message to an agent. One no longer offered
- *  falls back to a model. */
+/** chooseAgent sends the next message to an agent. None, or one no longer
+ *  offered, falls back to a model. */
 function chooseAgent(id) {
   const agent = agentOf(id);
-  if (!agent) return choose();
-  app.choice = { agent };
-  paintPicker();
+  agent ? pick({ agent }) : choose();
 }
 
 /** chooseNew picks where a new chat's first message goes: what a link asked
  *  for, else the agent of the chat just left, else the last pick. */
 export function chooseNew(asked) {
   if (asked) return asked.agent ? chooseAgent(asked.agent) : choose(asked.model);
-  const agent = app.choice?.agent?.id || remembered("agent");
-  agent ? chooseAgent(agent) : choose();
+  chooseAgent(app.choice?.agent?.id || remembered("agent"));
 }
 
 /** chooseEffort sets how hard the chosen model thinks, and remembers it for
@@ -73,9 +73,8 @@ export function chooseEffort(effort) {
  *  Keera Agents is out of reach, nothing is chosen and the chat says why. */
 export function chooseFor(conv) {
   if (!conv.agent && app.me.models.length) return choose(conv.model, conv.key_id, conv.effort);
-  const agent = conv.agent && agentOf(conv.agent);
-  app.choice = agent ? { agent } : null;
-  paintPicker();
+  const agent = agentOf(conv.agent);
+  pick(agent ? { agent } : null);
 }
 
 function keysFor(alias) {
