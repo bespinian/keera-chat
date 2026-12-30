@@ -26,8 +26,8 @@ export function turn(m, vision) {
   return t;
 }
 
-/** readReply fills in a model's reply as it streams. It times the reply
- *  from sentAt, a performance.now() reading. */
+/** readReply fills in a model's reply as it streams. The last event says how
+ *  it ended. It times the reply from sentAt, a performance.now() reading. */
 export async function readReply(stream, reply, paint, sentAt) {
   let raw = "";
   let thought = "";
@@ -40,7 +40,7 @@ export async function readReply(stream, reply, paint, sentAt) {
       thought += data.reasoning || "";
       const split = splitThink(raw);
       reply.content = split.content;
-      reply.reasoning = thought + split.reasoning;
+      reply.reasoning = [thought, split.reasoning].filter(Boolean).join("\n\n");
       paint();
     } else if (event === "done") {
       Object.assign(reply, data);
@@ -143,7 +143,9 @@ function pause(ms, signal) {
   });
 }
 
-/** splitThink is splitThink in turns.go, for a reply still streaming. */
+/** splitThink takes inline <think>…</think> out of a reply, also one still
+ *  streaming. Some chat templates open the tag in the prompt, so the reply
+ *  only closes it. */
 export function splitThink(text) {
   const open = text.match(/^\s*<think>/);
   const end = text.indexOf("</think>");

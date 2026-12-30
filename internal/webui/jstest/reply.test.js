@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 
 import { ApiError } from "../assets/api.js";
@@ -7,11 +6,15 @@ import { endedBy, follow, readReply, splitThink, turn, waiting } from "../assets
 
 const noPaint = () => {};
 
-test("splitThink agrees with the server's", () => {
-  const cases = JSON.parse(readFileSync(new URL("../../chat/testdata/splitthink.json", import.meta.url), "utf8"));
-  assert.ok(cases.length);
-  for (const c of cases) {
-    assert.deepEqual(splitThink(c.in), { content: c.answer, reasoning: c.thought }, c.in);
+test("splitThink takes the thinking out of a reply", () => {
+  for (const [text, content, reasoning] of [
+    ["plain answer", "plain answer", ""],
+    ["<think>hmm</think>\n\nThe answer", "The answer", "hmm"],
+    ["  <think>still thinking", "", "still thinking"],
+    ["hmm</think>The answer", "The answer", "hmm"],
+    ["x </think> <think>", "<think>", "x"],
+  ]) {
+    assert.deepEqual(splitThink(text), { content, reasoning }, text);
   }
 });
 
@@ -49,7 +52,7 @@ async function* streamOf(...events) {
   yield* events;
 }
 
-test("readReply gathers the pieces, then takes the server's reply", async () => {
+test("readReply gathers the pieces, then adds how it ended", async () => {
   const reply = { content: "", reasoning: "" };
   const seen = [];
   await readReply(
@@ -57,7 +60,7 @@ test("readReply gathers the pieces, then takes the server's reply", async () => 
       { event: "delta", data: { content: "<think>hm" } },
       { event: "delta", data: { content: "m</think>Hel" } },
       { event: "delta", data: { content: "lo" } },
-      { event: "done", data: { content: "Hello", reasoning: "hmm", tokens: 7 } },
+      { event: "done", data: { tokens: 7 } },
     ),
     reply,
     () => seen.push([reply.content, reply.reasoning]),
@@ -72,6 +75,22 @@ test("readReply gathers the pieces, then takes the server's reply", async () => 
   assert.equal(reply.tokens, 7);
   assert.equal(reply.error, undefined);
   assert.ok(reply.duration_ms >= reply.first_token_ms);
+});
+
+test("readReply keeps both kinds of thinking apart", async () => {
+  const reply = {};
+  await readReply(
+    streamOf(
+      { event: "delta", data: { reasoning: "hmm" } },
+      { event: "delta", data: { content: "<think>and so</think>The answer" } },
+      { event: "done", data: {} },
+    ),
+    reply,
+    noPaint,
+    performance.now(),
+  );
+  assert.equal(reply.content, "The answer");
+  assert.equal(reply.reasoning, "hmm\n\nand so");
 });
 
 test("readReply reports a stream that ends early, and keeps what came", async () => {

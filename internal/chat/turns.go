@@ -3,8 +3,6 @@ package chat
 import (
 	"fmt"
 	"strings"
-	"time"
-	"unicode"
 
 	"github.com/bespinian/keera-chat/internal/agents"
 )
@@ -21,19 +19,12 @@ type turn struct {
 	Failed bool `json:"failed"`
 }
 
-// replyOut is a reply, as the page stores it.
-type replyOut struct {
-	Role      string `json:"role"` // always "assistant"
-	Content   string `json:"content"`
-	Reasoning string `json:"reasoning,omitempty"`
-	// Model is the alias that answered.
-	Model string `json:"model,omitempty"`
+// replyEnd is how a reply ended. The page adds it to the text it gathered.
+type replyEnd struct {
 	Error string `json:"error,omitempty"`
 	// ErrorDetail is the technical text behind Error.
 	ErrorDetail string `json:"error_detail,omitempty"`
-	// Stopped marks a reply the person stopped. What arrived is kept.
-	Stopped bool   `json:"stopped,omitempty"`
-	Finish  string `json:"finish,omitempty"`
+	Finish      string `json:"finish,omitempty"`
 	// Tokens is the context used after this reply. It includes reasoning,
 	// which is not sent back, so it overcounts slightly.
 	Tokens int `json:"tokens,omitempty"`
@@ -44,8 +35,6 @@ type replyOut struct {
 	// Request is the gateway's id for the request. It finds the request, with
 	// its cost and the rules applied, in the gateway's request log.
 	Request string `json:"request,omitempty"`
-
-	CreatedAt time.Time `json:"created_at"`
 }
 
 // wireMessage is one message of an OpenAI chat completions request.
@@ -118,24 +107,4 @@ func withFiles(text string, files []agents.File) string {
 	}
 	b.WriteString(text)
 	return strings.TrimRight(b.String(), "\n")
-}
-
-// splitThink takes inline <think>…</think> out of a reply. Some chat
-// templates open the tag in the prompt, so the reply only closes it.
-func splitThink(text string) (answer, thought string) {
-	trimmed := strings.TrimLeftFunc(text, unicode.IsSpace)
-	opened := strings.HasPrefix(trimmed, "<think>")
-	end := strings.Index(text, "</think>")
-	if !opened && end < 0 {
-		return text, ""
-	}
-	from := 0
-	if opened {
-		from = len(text) - len(trimmed) + len("<think>")
-	}
-	if end < 0 {
-		return "", strings.TrimSpace(text[from:])
-	}
-	return strings.TrimLeftFunc(text[end+len("</think>"):], unicode.IsSpace),
-		strings.TrimSpace(text[from:end])
 }

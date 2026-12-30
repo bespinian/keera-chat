@@ -37,7 +37,7 @@ type replyIn struct {
 }
 
 // reply streams the model's answer as server-sent events: "delta" for each
-// piece, then "done" with the whole reply. A gateway refusal, such as a spent
+// piece, then "done" with how it ended. A gateway refusal, such as a spent
 // budget, is a "done" with an error. Chat stores nothing.
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 	var in replyIn
@@ -66,7 +66,6 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 
 	ctx := r.Context()
 	in.ModelName = cmp.Or(in.ModelName, in.Model)
-	reply := replyOut{Role: "assistant", Model: in.Model, CreatedAt: time.Now().UTC()}
 	res, err := s.gw.Chat(ctx, c.token, in.KeyID, body)
 	if gateway.IsUnauthorized(err) {
 		s.gatewayFailed(w, r, err)
@@ -74,21 +73,18 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, c *caller) {
 	}
 
 	out := newEvents(w)
-	switch {
-	case err != nil && ctx.Err() != nil:
-		reply.Stopped = true
-	case err != nil:
-		reply.Error = err.Error()
+	var end replyEnd
+	if err != nil {
+		end.Error = err.Error()
 		if e, ok := errors.AsType[*gateway.Error](err); ok {
-			reply.Error, reply.ErrorDetail = e.Naming(in.ModelName).Message, e.Detail
-			reply.Request = e.RequestID
+			end.Error, end.ErrorDetail = e.Naming(in.ModelName).Message, e.Detail
+			end.Request = e.RequestID
 		}
-	default:
-		reply.Request = res.Header.Get(gateway.RequestIDHeader)
-		s.stream(ctx, res, out, &reply, in.ModelName)
+	} else {
+		end.Request = res.Header.Get(gateway.RequestIDHeader)
+		s.stream(ctx, res, out, &end, in.ModelName)
 	}
-	reply.Content, reply.Reasoning = finish(reply.Content, reply.Reasoning)
-	out.send("done", reply)
+	out.send("done", end)
 }
 
 // writeFirst refuses a message with nothing in it.
@@ -173,17 +169,6 @@ func checkAttachments(images []string, files []agents.File) string {
 	return ""
 }
 
-func finish(content, reasoning string) (string, string) {
-	answer, thought := splitThink(content)
-	if thought != "" {
-		if reasoning != "" {
-			reasoning += "\n\n"
-		}
-		reasoning += thought
-	}
-	return answer, reasoning
-}
-
 // ------------------------------------------------------------- streaming
 
 // chunk is one piece of an OpenAI chat completions stream, or a whole
@@ -213,21 +198,20 @@ type delta struct {
 	ReasoningContent string `json:"reasoning_content"`
 }
 
-// stream forwards the answer to the page and gathers it into reply. Stopping
-// cancels ctx, which also ends the request to the gateway.
-func (s *Server) stream(ctx context.Context, res *http.Response, out *events, reply *replyOut, model string) {
+// stream forwards the answer to the page and notes in end how it ended.
+// Stopping cancels ctx, which also ends the request to the gateway.
+func (s *Server) stream(ctx context.Context, res *http.Response, out *events, end *replyEnd, model string) {
 	defer func() { _ = res.Body.Close() }()
 
-	var text, thought strings.Builder
 	apply := func(c chunk) {
 		// An error in the stream comes from the model server.
 		if c.Error != nil && c.Error.Message != "" {
 			e := gateway.NewError(0, c.Error.Code, c.Error.Message).Naming(model)
-			reply.Error, reply.ErrorDetail = e.Message, e.Detail
+			end.Error, end.ErrorDetail = e.Message, e.Detail
 		}
 		if c.Usage != nil {
-			reply.InputTokens, reply.OutputTokens = c.Usage.PromptTokens, c.Usage.CompletionTokens
-			reply.Tokens = reply.InputTokens + reply.OutputTokens
+			end.InputTokens, end.OutputTokens = c.Usage.PromptTokens, c.Usage.CompletionTokens
+			end.Tokens = end.InputTokens + end.OutputTokens
 		}
 		if len(c.Choices) == 0 {
 			return
@@ -239,21 +223,18 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 		}
 		more := d.Reasoning + d.ReasoningContent
 		if d.Content != "" || more != "" {
-			text.WriteString(d.Content)
-			thought.WriteString(more)
 			out.send("delta", map[string]string{"content": d.Content, "reasoning": more})
 		}
 		if ch.Finish != "" {
-			reply.Finish = ch.Finish
+			end.Finish = ch.Finish
 		}
 	}
-	defer func() { reply.Content, reply.Reasoning = text.String(), thought.String() }()
 
 	// A backend that ignored stream:true answers with one JSON completion.
 	if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt == "application/json" {
 		var c chunk
 		if err := json.NewDecoder(io.LimitReader(res.Body, gateway.MaxAnswerBytes)).Decode(&c); err != nil {
-			reply.Error = "The reply could not be read. Try again."
+			end.Error = "The reply could not be read. Try again."
 			return
 		}
 		apply(c)
@@ -281,12 +262,9 @@ func (s *Server) stream(ctx context.Context, res *http.Response, out *events, re
 		case c, ok := <-chunks:
 			if !ok {
 				// readErr is set before the channel closes.
-				switch {
-				case ctx.Err() != nil:
-					reply.Stopped = true
-				case readErr != nil && reply.Error == "":
+				if readErr != nil && ctx.Err() == nil && end.Error == "" {
 					s.log.Warn("a reply was cut off", "model", model, "error", readErr)
-					reply.Error = "The reply was cut off before it finished. Try again."
+					end.Error = "The reply was cut off before it finished. Try again."
 				}
 				return
 			}

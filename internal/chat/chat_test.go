@@ -177,6 +177,23 @@ func done(t *testing.T, evs []event, v any) {
 	t.Fatalf("no done event in %d events", len(evs))
 }
 
+// said joins the pieces of a reply.
+func said(t *testing.T, evs []event) (content, reasoning string) {
+	t.Helper()
+	for _, ev := range evs {
+		if ev.name != "delta" {
+			continue
+		}
+		var d struct{ Content, Reasoning string }
+		if err := json.Unmarshal(ev.data, &d); err != nil {
+			t.Fatal(err)
+		}
+		content += d.Content
+		reasoning += d.Reasoning
+	}
+	return content, reasoning
+}
+
 func roles(body map[string]any) string {
 	var out []string
 	for _, m := range body["messages"].([]any) {
@@ -328,11 +345,11 @@ func TestReply(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("POST /api/chat = %d", status)
 	}
-	var reply replyOut
-	done(t, evs, &reply)
-	if !strings.HasPrefix(reply.Content, "Here is what you wrote") || reply.Reasoning == "" ||
-		reply.Finish != "stop" || reply.Model != "keera-think" {
-		t.Fatalf("reply = %+v", reply)
+	var end replyEnd
+	done(t, evs, &end)
+	content, reasoning := said(t, evs)
+	if !strings.HasPrefix(content, "Here is what you wrote") || reasoning == "" || end.Finish != "stop" {
+		t.Fatalf("reply = %q, reasoning = %q, end = %+v", content, reasoning, end)
 	}
 	if h.gw.LastClient() != gateway.ClientName {
 		t.Errorf("client header = %q, want %q", h.gw.LastClient(), gateway.ClientName)
@@ -348,12 +365,12 @@ func TestReply(t *testing.T) {
 	if opts, _ := h.gw.LastChat()["stream_options"].(map[string]any); opts["include_usage"] != true {
 		t.Errorf("stream_options = %v, want the usage asked for", h.gw.LastChat()["stream_options"])
 	}
-	if reply.Tokens != 42+128 || reply.InputTokens != 42 || reply.OutputTokens != 128 {
-		t.Errorf("tokens = %d (%d in, %d out), want the prompt and the reply", reply.Tokens, reply.InputTokens, reply.OutputTokens)
+	if end.Tokens != 42+128 || end.InputTokens != 42 || end.OutputTokens != 128 {
+		t.Errorf("tokens = %d (%d in, %d out), want the prompt and the reply", end.Tokens, end.InputTokens, end.OutputTokens)
 	}
 	// The request id finds the reply in the gateway's request log.
-	if reply.Request != gatewaytest.RequestID {
-		t.Errorf("request = %q, want %q", reply.Request, gatewaytest.RequestID)
+	if end.Request != gatewaytest.RequestID {
+		t.Errorf("request = %q, want %q", end.Request, gatewaytest.RequestID)
 	}
 }
 
@@ -392,11 +409,11 @@ func TestRefusedReply(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
 	_, evs := h.send(map[string]any{"messages": ask("Is my budget OK?")})
-	var reply replyOut
-	done(t, evs, &reply)
-	if !strings.Contains(reply.Error, "budget of project Research is spent") ||
-		reply.Request != gatewaytest.RequestID {
-		t.Fatalf("refused reply = %+v", reply)
+	var end replyEnd
+	done(t, evs, &end)
+	if !strings.Contains(end.Error, "budget of project Research is spent") ||
+		end.Request != gatewaytest.RequestID {
+		t.Fatalf("refused reply = %+v", end)
 	}
 }
 
@@ -418,13 +435,13 @@ func TestReplyErrors(t *testing.T) {
 		"unreadable":  {"Is this garbled?", "Keera Speed", "The reply could not be read", "", ""},
 	} {
 		_, evs := h.send(map[string]any{"messages": ask(c.ask), "model_name": c.model})
-		var reply replyOut
-		done(t, evs, &reply)
-		if !strings.HasPrefix(reply.Error, c.err) || !strings.HasPrefix(reply.ErrorDetail, c.detail) {
-			t.Errorf("%s: error = %q, detail = %q", name, reply.Error, reply.ErrorDetail)
+		var end replyEnd
+		done(t, evs, &end)
+		if !strings.HasPrefix(end.Error, c.err) || !strings.HasPrefix(end.ErrorDetail, c.detail) {
+			t.Errorf("%s: error = %q, detail = %q", name, end.Error, end.ErrorDetail)
 		}
-		if reply.Content != c.content {
-			t.Errorf("%s: content = %q, want %q", name, reply.Content, c.content)
+		if content, _ := said(t, evs); content != c.content {
+			t.Errorf("%s: content = %q, want %q", name, content, c.content)
 		}
 		if status := h.do(http.MethodGet, "/api/me", nil); status != http.StatusOK {
 			t.Errorf("%s: /api/me = %d after the reply", name, status)
@@ -454,11 +471,12 @@ func TestUnstreamedReply(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
 	_, evs := h.send(map[string]any{"messages": ask("Answer unstreamed")})
-	var reply replyOut
-	done(t, evs, &reply)
-	if reply.Content != "All at once." || reply.Reasoning != "No need to stream." ||
-		reply.Finish != "stop" || reply.Tokens != 45 || reply.Error != "" {
-		t.Fatalf("reply = %+v", reply)
+	var end replyEnd
+	done(t, evs, &end)
+	content, reasoning := said(t, evs)
+	if content != "All at once." || reasoning != "No need to stream." ||
+		end.Finish != "stop" || end.Tokens != 45 || end.Error != "" {
+		t.Fatalf("reply = %q, reasoning = %q, end = %+v", content, reasoning, end)
 	}
 }
 
@@ -601,11 +619,10 @@ func TestAReplyOutlastsTheListenerTimeouts(t *testing.T) {
 
 	// The cookie jar ignores the port, so the session reaches the slow server.
 	_, evs := (&harness{t: t, gw: h.gw, chat: slow, c: h.c}).send(map[string]any{"messages": ask("hi")})
-	var reply replyOut
-	done(t, evs, &reply)
-	if reply.Stopped || !strings.HasSuffix(reply.Content, "Anything else?") {
-		t.Fatalf("the reply was cut short: stopped=%v, ends %q", reply.Stopped,
-			reply.Content[max(0, len(reply.Content)-30):])
+	var end replyEnd
+	done(t, evs, &end)
+	if content, _ := said(t, evs); end.Error != "" || !strings.HasSuffix(content, "Anything else?") {
+		t.Fatalf("the reply was cut short: error=%q, ends %q", end.Error, content[max(0, len(content)-30):])
 	}
 }
 

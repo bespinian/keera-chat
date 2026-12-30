@@ -28,22 +28,6 @@ func TestReadEvents(t *testing.T) {
 	}
 }
 
-// TestFinish checks that thinking in the content joins the reasoning field.
-func TestFinish(t *testing.T) {
-	for _, c := range []struct{ content, reasoning, answer, thought string }{
-		{"The answer", "", "The answer", ""},
-		{"The answer", "hmm", "The answer", "hmm"},
-		{"<think>hmm</think>The answer", "", "The answer", "hmm"},
-		{"<think>and so</think>The answer", "hmm", "The answer", "hmm\n\nand so"},
-	} {
-		answer, thought := finish(c.content, c.reasoning)
-		if answer != c.answer || thought != c.thought {
-			t.Errorf("finish(%q, %q) = %q, %q; want %q, %q",
-				c.content, c.reasoning, answer, thought, c.answer, c.thought)
-		}
-	}
-}
-
 // TestLimits checks the limits against the file limits.test.js reads too, so
 // the page and the server agree.
 func TestLimits(t *testing.T) {

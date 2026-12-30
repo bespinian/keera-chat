@@ -75,7 +75,8 @@ beforeEach(() => {
   history.replaceState.mock.resetCalls();
   document.body.children.forEach((host) => host.replaceChildren());
   answer(async function* () {
-    yield { event: "done", data: { content: "Hello" } };
+    yield { event: "delta", data: { content: "Hello" } };
+    yield { event: "done", data: {} };
   });
 });
 
@@ -141,7 +142,8 @@ test("the question is saved before the reply arrives", async () => {
   const c = newChat();
   answer(async function* () {
     assert.deepEqual(contents(stored.get(c.id)), ["Hi"]);
-    yield { event: "done", data: { content: "Hello" } };
+    yield { event: "delta", data: { content: "Hello" } };
+    yield { event: "done", data: {} };
   });
   await send(view, c, { content: "Hi" });
   assert.equal(c.messages[1].error, undefined);
@@ -288,7 +290,8 @@ test("a chat deleted while its reply arrives is not saved again", async () => {
   answer(async function* () {
     stored.delete(c.id);
     app.live.get(c.id).deleted = true;
-    yield { event: "done", data: { content: "Hello" } };
+    yield { event: "delta", data: { content: "Hello" } };
+    yield { event: "done", data: {} };
   });
   await send(view, c, { content: "Three" });
   assert.equal(stored.size, 0);

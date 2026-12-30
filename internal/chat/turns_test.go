@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 )
@@ -34,27 +32,5 @@ func TestWire(t *testing.T) {
 
 	if w := wire("Be brief.", []turn{user("a")}); len(w) != 2 || w[0].Role != "system" {
 		t.Errorf("instructions: %+v", w)
-	}
-}
-
-// The page has its own splitThink, tested with the same cases in
-// internal/webui/jstest/reply.test.js.
-func TestSplitThink(t *testing.T) {
-	raw, err := os.ReadFile("testdata/splitthink.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cases []struct{ In, Answer, Thought string }
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) == 0 {
-		t.Fatal("no cases")
-	}
-	for _, tc := range cases {
-		answer, thought := splitThink(tc.In)
-		if answer != tc.Answer || thought != tc.Thought {
-			t.Errorf("splitThink(%q) = %q, %q; want %q, %q", tc.In, answer, thought, tc.Answer, tc.Thought)
-		}
 	}
 }
